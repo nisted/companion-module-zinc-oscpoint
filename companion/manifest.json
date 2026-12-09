@@ -3,8 +3,8 @@
 	"id": "zinc-oscpoint",
 	"name": "OSCPoint",
 	"shortname": "OSCPoint",
-	"description": "OSCPoint is a PowerPoint add-in that allows Open Sound Control (OSC) control of PowerPoint on Windows.",
-	"version": "2.2.0-nige.1",
+	"description": "OSCPoint Rebel: several PowerPoint machines (main, backup...) running OSCPoint in one connection, with sync and the OSCPoint Helper.",
+	"version": "3.0.0-rebel.1",
 	"license": "MIT",
 	"type": "connection",
 	"repository": "git+https://github.com/bitfocus/companion-module-zinc-oscpoint.git",
@@ -20,10 +20,18 @@
 		"type": "node22",
 		"api": "nodejs-ipc",
 		"apiVersion": "0.0.0",
-		"entrypoint": "../main.js"
+		"entrypoint": "../entry.mjs"
 	},
-	"legacyIds": ["oscpoint"],
+	"legacyIds": [
+		"oscpoint"
+	],
 	"manufacturer": "Zinc",
-	"products": ["OSCPoint"],
-	"keywords": ["PowerPoint", "OSC", "Open Sound Control"]
+	"products": [
+		"OSCPoint"
+	],
+	"keywords": [
+		"PowerPoint",
+		"OSC",
+		"Open Sound Control"
+	]
 }

@@ -1,4 +1,3 @@
-const osc = require('osc')
 const { InstanceStatus } = require('@companion-module/base')
 const textHelper = require('./text-helper')
 
@@ -12,10 +11,6 @@ const oscListener = {
 	lastSeen: 0,
 	online: false,
 	heartbeatTimer: null,
-	close: async function () {
-		this.stopHeartbeat()
-		await this.udpPort.close()
-	},
 	markSeen: function (self) {
 		this.lastSeen = Date.now()
 		if (!this.online) {
@@ -47,10 +42,11 @@ const oscListener = {
 					`No response from OSCPoint at ${self.config.remotehost}:${self.config.remoteport}`
 				)
 			}
-			if (silence > PROBE_AFTER_SILENCE_MS) {
+			// probe well before the timeout, so a short timeout doesn't drop a machine that is just quiet
+			if (silence > Math.min(PROBE_AFTER_SILENCE_MS, (timeoutS * 1000) / 2)) {
 				self.oscSend(self.config.remotehost, self.config.remoteport, `/oscpoint/feedbacks/refresh`, [])
 			}
-		}, 2500)
+		}, Math.max(250, Math.min(2500, (timeoutS * 1000) / 4)))
 	},
 	stopHeartbeat: function () {
 		if (this.heartbeatTimer) clearInterval(this.heartbeatTimer)
@@ -121,48 +117,32 @@ const oscListener = {
 	mediaDuration: 0,
 	mediaPosition: 0,
 	mediaRemaining: 0,
-	connect: async function (self) {
-		this.udpPort = new osc.UDPPort({
-			localAddress: '0.0.0.0',
-			localPort: self.config.localport,
-			metadata: true,
-		})
+	// The UDP socket now lives on the connection (one shared port, or a machine's own port);
+	// it hands each message from this machine's IP to receive().
+	start: function (self) {
+		this.online = false
+		this.lastSeen = 0
+		self.updateStatus(InstanceStatus.Connecting, 'Waiting for OSCPoint to reply...')
+		self.log('debug', `Requesting feedback update using OSC /oscpoint/feedbacks/refresh`)
+		self.oscSend(self.config.remotehost, self.config.remoteport, `/oscpoint/feedbacks/refresh`, [])
+		this.startHeartbeat(self)
+		this.startHelperPing(self)
+	},
 
-		this.udpPort.open()
+	stop: function () {
+		this.stopHeartbeat()
+	},
 
-		this.udpPort.on('ready', () => {
-			self.log('info', `Listening for OSCPoint messages on port ${self.config.localport}`)
-			this.online = false
-			this.lastSeen = 0
-			self.updateStatus(InstanceStatus.Connecting, 'Waiting for OSCPoint to reply...')
-
-			//send a refresh request to OSCPoint
-			self.log('info', `Requesting feedback update using OSC /oscpoint/feedbacks/refresh`)
-			self.oscSend(self.config.remotehost, self.config.remoteport, `/oscpoint/feedbacks/refresh`, [])
-			this.startHeartbeat(self)
-			this.startHelperPing(self)
-		})
-
-		this.udpPort.on('message', (oscMsg) => {
-			if (typeof oscMsg.address === 'string' && oscMsg.address.startsWith('/oscpoint/helper/')) {
-				return this.processHelper(oscMsg, self)
-			}
-			if (typeof oscMsg.address === 'string' && oscMsg.address.startsWith('/oscpoint/')) {
-				this.markSeen(self)
-			}
-			if (!oscMsg.args || oscMsg.args.length === 0) return
-			this.processData(oscMsg, self)
-		})
-
-		this.udpPort.on('error', (err) => {
-			if (err.code === 'EADDRINUSE') {
-				self.log('error', 'Error: Selected port in use.' + err.message)
-				self.updateStatus(InstanceStatus.ConnectionFailure, `Port ${self.config.localport} in use elsewhere.`)
-			} else {
-				self.log('error', 'UDP port error: ' + err.message)
-				self.updateStatus(InstanceStatus.UnknownError, err.message)
-			}
-		})
+	receive: function (oscMsg, self) {
+		if (typeof oscMsg.address !== 'string') return
+		if (oscMsg.address.startsWith('/oscpoint/helper/')) {
+			return this.processHelper(oscMsg, self)
+		}
+		if (oscMsg.address.startsWith('/oscpoint/')) {
+			this.markSeen(self)
+		}
+		if (!oscMsg.args || oscMsg.args.length === 0) return
+		this.processData(oscMsg, self)
 	},
 
 	processData: function (oscMsg, self) {
@@ -180,7 +160,7 @@ const oscListener = {
 			}
 		}
 
-		self.log('info', `OSC message received: ${oscMsg.address} ${argLog}`)
+		self.log('debug', `OSC message received: ${oscMsg.address} ${argLog}`)
 		const msgParts = oscMsg.address.split('/')
 		if (msgParts[1] != 'oscpoint') return
 		const feedbackId = oscMsg.address.substring(9)
@@ -486,4 +466,7 @@ const oscListener = {
 	},
 }
 
-module.exports = oscListener
+// One listener per PowerPoint machine (each keeps its own timers and media timings)
+module.exports = function createListener() {
+	return Object.assign({}, oscListener)
+}

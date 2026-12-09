@@ -4,7 +4,9 @@ const slidesPresets = require('./presets/slides.js')
 const syncPresets = require('./presets/sync.js')
 const helperPresets = require('./presets/helper.js')
 
-module.exports = function (self) {
+// Builds the original presets (sections and buttons); rebel/presets.js adds the machine presets
+// and fills in every option.
+module.exports = function () {
 	let presets = { ...filePresets, ...mediaPresets, ...slidesPresets, ...syncPresets, ...helperPresets }
 	//let presets = { ...filePresets, ...mediaPresets }
 	const structure = [{
@@ -42,10 +44,10 @@ module.exports = function (self) {
 			{
 				id: 'sync_group',
 				type: 'simple',
-				name: 'Follow another connection',
+				name: 'Keep the machines in step',
 				description:
-					'Use on the BACKUP connection. "Main" = label of the connection to follow - edit to match yours. For automatic follow, add a trigger: event "On variable change" for $(Main:currentSlide), $(Main:buildPosition) and $(Main:state), action "Sync: follow another connection".',
-				presets: ['syncNow', 'syncStatus', 'openMatching', 'openAndSync'],
+					'Main and backup in one connection. "Sync" brings the default group\'s other machines to the top machine\'s slide and build. To keep them following, add a trigger on "variable changed" for $(OSCPoint:currentSlide), $(OSCPoint:buildPosition) and $(OSCPoint:state) with the action "Sync: bring machines into step".',
+				presets: ['syncNow', 'syncStatus', 'openOnBackups', 'openAndSync'],
 			},
 		],
 	},
@@ -119,5 +121,5 @@ module.exports = function (self) {
 
 
 	]
-	self.setPresetDefinitions(structure, presets)
+	return { structure, presets }
 }

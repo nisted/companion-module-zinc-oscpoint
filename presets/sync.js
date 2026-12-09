@@ -1,68 +1,45 @@
 const { combineRgb } = require('@companion-module/base')
 
-const syncOpts = {
-	sourceSlide: '$(Main:currentSlide)',
-	sourceBuild: '$(Main:buildPosition)',
-	sourceState: '$(Main:state)',
-	mirrorStartStop: true,
-	stepDelay: 30,
-	startDelay: 1000,
-}
-const mismatchOpts = { sourceSlide: '$(Main:currentSlide)', sourceBuild: '$(Main:buildPosition)' }
-const openOpts = { fileName: '$(Main:presentationName)' }
+// Main / backup sync inside one connection (OSCPoint Rebel). Options left out here are filled
+// with the action's or feedback's defaults when the presets are built (rebel/presets.js).
+const white = combineRgb(255, 255, 255)
 
-// "Main" is a placeholder for the label of the connection being followed.
 module.exports = {
 	syncNow: {
 		type: 'simple',
-		name: 'Sync to Main now',
-		style: {
-			text: 'SYNC\\nto Main',
-			size: '14',
-			color: combineRgb(255, 255, 255),
-			bgcolor: combineRgb(0, 102, 204),
-		},
-		steps: [{ down: [{ actionId: 'syncToSource', options: syncOpts }], up: [] }],
-		feedbacks: [{ feedbackId: 'syncMismatch', options: mismatchOpts, style: { bgcolor: combineRgb(200, 0, 0) } }],
+		name: 'Sync the default group to its top machine',
+		style: { text: 'SYNC\nnow', size: '14', color: white, bgcolor: combineRgb(0, 102, 204) },
+		steps: [{ down: [{ actionId: 'syncMachines', options: { target: 'default', source: 'top' } }], up: [] }],
+		feedbacks: [{ feedbackId: 'syncOutOfStep', options: { machine: 'm2', source: 'm1' }, style: { bgcolor: combineRgb(200, 0, 0) } }],
 	},
 	syncStatus: {
 		type: 'simple',
-		name: 'Main vs this machine (slide.build)',
+		name: 'ZOSCP1 vs ZOSCP2 (slide.build)',
 		style: {
-			text: 'Main $(Main:currentSlide).$(Main:buildPosition)\\nHere $(OSCPoint:currentSlide).$(OSCPoint:buildPosition)',
+			text: '$(OSCPoint:zoscp1_name) $(OSCPoint:zoscp1_currentSlide).$(OSCPoint:zoscp1_buildPosition)\n$(OSCPoint:zoscp2_name) $(OSCPoint:zoscp2_currentSlide).$(OSCPoint:zoscp2_buildPosition)',
 			size: '14',
-			color: combineRgb(255, 255, 255),
+			color: white,
 			bgcolor: combineRgb(0, 120, 0),
 		},
 		steps: [],
-		feedbacks: [{ feedbackId: 'syncMismatch', options: mismatchOpts, style: { bgcolor: combineRgb(200, 0, 0) } }],
+		feedbacks: [{ feedbackId: 'syncOutOfStep', options: { machine: 'm2', source: 'm1' }, style: { bgcolor: combineRgb(200, 0, 0) } }],
 	},
-	openMatching: {
+	openOnBackups: {
 		type: 'simple',
-		name: "Open Main's presentation here",
-		style: {
-			text: 'OPEN\\n$(Main:presentationName)',
-			size: '7',
-			color: combineRgb(255, 255, 255),
-			bgcolor: combineRgb(60, 60, 60),
-		},
-		steps: [{ down: [{ actionId: 'openMatchingPresentation', options: openOpts }], up: [] }],
+		name: "Open the top machine's presentation on the others",
+		style: { text: 'OPEN\n$(OSCPoint:presentationName)', size: '7', color: white, bgcolor: combineRgb(60, 60, 60) },
+		steps: [{ down: [{ actionId: 'openFromMachine', options: { target: 'default', source: 'top' } }], up: [] }],
 		feedbacks: [],
 	},
 	openAndSync: {
 		type: 'simple',
-		name: "Open Main's presentation, then sync",
-		style: {
-			text: 'OPEN +\\nSYNC',
-			size: '14',
-			color: combineRgb(255, 255, 255),
-			bgcolor: combineRgb(102, 0, 153),
-		},
+		name: 'Open the presentation on the others, then sync',
+		style: { text: 'OPEN +\nSYNC', size: '14', color: white, bgcolor: combineRgb(102, 0, 153) },
 		steps: [
 			{
 				down: [
-					{ actionId: 'openMatchingPresentation', options: openOpts },
-					{ actionId: 'syncToSource', options: syncOpts, delay: 3000 },
+					{ actionId: 'openFromMachine', options: { target: 'default', source: 'top' } },
+					{ actionId: 'syncMachines', options: { target: 'default', source: 'top' }, delay: 3000 },
 				],
 				up: [],
 			},

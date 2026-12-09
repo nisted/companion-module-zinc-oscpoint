@@ -23,7 +23,9 @@ module.exports = function (self) {
 	}
 	self.helperSend = send
 
-	const showChoices = (self.customShows || []).map((n) => ({ id: n, label: n }))
+	// Companion 5 skips an action with a blank option, so the list never starts empty
+	const shows = (self.customShows || []).map((n) => ({ id: n, label: n }))
+	const showChoices = shows.length ? shows : [{ id: 'My custom show', label: 'My custom show (type the name of yours)' }]
 
 	return {
 		helperCustomShowStart: {

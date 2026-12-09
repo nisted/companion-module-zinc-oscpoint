@@ -1,89 +1,97 @@
-## OSCPoint: PowerPoint, but you drive it over OSC
+## OSCPoint Rebel: PowerPoint, but you drive it over OSC
 
-OSCPoint is a PowerPoint add-in that lets you control PowerPoint on Windows using Open Sound Control (OSC).
+OSCPoint is a PowerPoint add-in that lets you control PowerPoint on Windows using Open Sound Control (OSC). This Rebel version runs **several PowerPoint machines from one connection**: a main, a backup, a spare, as many as you like.
 
 You'll need the free add-in downloaded and installed on each of your show machines. Everything you need is at the link below:
 
 https://github.com/phuvf/oscpoint
 
+### Machines, groups and targets
+
+Each PowerPoint machine on the connection is a **machine**. Every machine has two names:
+
+- a **fixed name**, ZOSCP1, ZOSCP2, ZOSCP3 and so on, which never changes. Buttons and variables use it behind the scenes, so renaming a machine breaks nothing.
+- a **name of your own** (Main, Backup, Spare...), shown in dropdowns, the Target field, logs and status. Defaults: Main, Backup, Backup 2.
+
+**Number of PowerPoint machines** sets how many there are (default 3, no real limit). Raise it, Save, then close and reopen the connection page to see the new ones. A machine with a blank **Remote IP** isn't used.
+
+Machines go in **groups**, in priority order. Group 1 starts as **Show** with machines `1, 2` (Main first, then Backup). There's also a built-in group **All** (every machine, in slot order). **Default group** picks which group a button uses when its Target is "Default group"; it starts as All.
+
+Every action and feedback has a **Target**:
+
+- **Default group** (the default for new buttons), **All machines**, any of your groups, or one machine.
+- **Older button: as the connection page says**: what buttons made before this version get. They go to machine 1, as they always did, unless you set **Older buttons go to** to the default group.
+- As an expression it can be a group name, a machine's own name, its fixed name (ZOSCP2) or a slot number.
+
+**How a press fires:** the top connected machine of the group fires straight away. The others fire after their **Delay time (ms)** (set per machine on the connection page, default 0). Each action has its own **Delay time (ms)** too, which replaces the machines' own delays for that button; leave it on "Each machine's own delay" to use the connection page. Any number 0 or more, no upper limit; text and negative numbers are logged and ignored.
+
+**Step-up:** if the top machine goes quiet, the next connected one in the group steps up and fires with no delay. Offline machines are left out.
+
+**Feedbacks** show the top connected machine of their Target. The **main variables** (`$(OSCPoint:currentSlide)` and the rest, same names as before) follow the top connected machine of the default group.
+
 ### Connection status: no fibbing
 
-UDP doesn't do handshakes, so just opening a port proves nothing. This version only shows **OK** once OSCPoint actually replies.
+UDP doesn't do handshakes, so just opening a port proves nothing. A machine only counts as **connected** once OSCPoint actually replies.
 
-- **Connecting** ("Waiting for OSCPoint to reply...") is what you'll see at first, while I wait to hear back.
-- **OK** ("Connected.") means a real message has come back from OSCPoint.
-- **Connection failure** ("No response from OSCPoint at IP:port") means I've heard nothing for longer than the timeout. Is PowerPoint open, is the IP right, and are the ports right? I'll keep trying in the meantime.
+- **OK**: every machine with a Remote IP is replying.
+- **Warning**: some machines are replying, some aren't (the message lists which, and why).
+- **Connecting / Connection failure**: none are replying yet. Is PowerPoint open, is the IP right, are the ports right?
 
-When things go quiet for more than 5 seconds, I give OSCPoint a nudge (a feedback refresh request) to see if it's still there.
-
-**Connection timeout (seconds, 0 = off)** sets how long I wait before calling it failed. Default is **10**, range 0 to 120. Set it to **0** and you get the old behaviour: OK as soon as the local port is open ("Listening (heartbeat disabled)"), whether OSCPoint is there or not.
+When a machine goes quiet, I give OSCPoint a nudge (a feedback refresh request) before its timeout runs out. **Connection timeout** (default 10 seconds, 0 to 120) is how long it can stay silent before it's marked offline and the next machine steps up. **0** turns the check off: a machine counts as connected as soon as it has an IP.
 
 You'll need OSC feedbacks switched on in OSCPoint for any of this to work. No feedback, no replies, no OK.
 
-### Main and backup: keeping two machines in step
+### Ports
 
-Got a main PowerPoint machine and a backup? The backup can follow the main one: same slide, same build, and (if you like) same start, end and pause of the slide show.
+| Setting | Default | What it's for |
+| --- | --- | --- |
+| Feedback port | 35550 | Where every machine sends its feedback (set on each machine's OSCPoint ribbon tab). Machines are told apart by their IP, so each needs its own IP. |
+| Remote port | 35551 | OSCPoint's own port on each machine. |
+| OSCPoint Helper port | 35553 | The Helper's port on each machine. 0 = not used. |
 
-#### Setting up the two connections
+These are set once for every machine. Two switches on each machine let it have its own instead:
 
-1. Install OSCPoint on both machines.
-2. In Companion, add two OSCPoint connections: one pointing at the main machine's IP, one at the backup's.
-3. Give each connection its own **Local port**, and set the matching port on that machine's OSCPoint ribbon tab, so you get feedback from both. The [configuration examples page on GitHub](https://github.com/phuvf/oscpoint/blob/main/CONFIGURATION.md) has example setups.
-4. Note the label of the main connection (say, `Main`). Everything below assumes it's called **Main**. If yours is called something else, swap "Main" for your label in every option.
+- **Own feedback port**: the machine sends its feedback to its own port (handy if two machines share an IP, or a firewall needs separate ports).
+- **Own remote port / Helper port / timeout**: the machine uses its own three.
 
-Companion modules can't peek at another connection's variables directly, so the main machine's position comes in through option fields that take variables, like `$(Main:currentSlide)`.
+Feedback from an IP that isn't one of the machines is ignored (once, with a note in the log). If there's only one machine on a port, I don't fuss about its IP.
 
-#### Action: Sync: follow another connection (slide + build)
+### Main and backup: keeping machines in step
 
-Put this on the **backup** connection. It moves the backup PowerPoint to match the main one.
+With main and backup on the same connection, every button already goes to both. Sync is for when they drift (someone pressed something on one, a machine restarted).
+
+#### Action: Sync: bring machines into step
+
+Moves every connected machine of the **Target** to the same slide and build as the **Sync to** machine.
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| Source slide | `$(Main:currentSlide)` | The slide to go to. |
-| Source build position | `$(Main:buildPosition)` | The build to go to on that slide. |
-| Source show state (optional) | `$(Main:state)` | Lets the backup copy start, end and pause. |
-| Also mirror start / end / pause of the slide show | On | If the main show ends, the backup ends. If the backup isn't running, it starts at the right slide. Pause and resume are copied too. |
-| Use OSCPoint Helper to jump straight to the build (no flash-through) | Off | Needs the Helper (see below). Jumps straight to the slide and build instead of stepping through each build. |
-| Delay between build steps (ms) | 30 | Gap between each "next" or "previous" when stepping through builds. 0 to 1000. |
-| Wait after starting slide show (ms) | 1000 | How long to wait after starting the show before stepping to the build. 0 to 10000. |
+| Target | Default group | The machines to bring into step. The Sync to machine itself is left alone. |
+| Sync to | Top connected machine of the Target's group | The machine the others follow. Any machine can be picked. |
+| Also mirror start / end / pause of the slide show | On | If the Sync to machine's show has ended, the others end theirs. If theirs isn't running, it starts at the right slide. Pause and resume are copied too. |
+| Use OSCPoint Helper to jump straight to the build | Off | Where a machine's Helper is responding, jumps straight to the slide and build instead of stepping through each build. |
+| Delay between build steps (ms) | 30 | Gap between each Next or Previous when stepping through builds. 0 to 1000. |
+| Wait after starting slide show (ms) | 1000 | How long to wait after starting a show before stepping to the build. 0 to 10000. |
 
-How it gets there:
+How it gets there: same slide, different build, it steps forwards or backwards; different slide, it goes to the slide then steps to the build. Several syncs close together queue up rather than trip over each other.
 
-- **Same slide, different build:** steps forwards or backwards through the builds.
-- **Different slide:** goes to the slide, then steps forward to the build.
-- **With the Helper ticked and the Helper online:** jumps straight to the slide and build in one go.
-- If the backup's slide show isn't running and mirroring is off, the sync is ignored.
-- If the source slide isn't a valid number (usually a typo in the connection label), nothing happens and a note goes in the debug log.
+**Making it follow automatically:** add a Companion trigger with the event **On variable change** for `$(OSCPoint:currentSlide)`, `$(OSCPoint:buildPosition)` and `$(OSCPoint:state)` (swap OSCPoint for your connection's label), and the action **Sync: bring machines into step**. Or just put it on a button for a manual "sync now".
 
-If several syncs fire close together, they queue up one after another rather than tripping over each other. It also remembers where it last sent the backup for a moment, so it doesn't overshoot while the backup's own feedback catches up.
+#### Action: Sync: open the Sync to machine's presentation
 
-**Making it follow automatically:** add a Companion trigger with the event "On variable change" for `$(Main:currentSlide)`, `$(Main:buildPosition)` and `$(Main:state)`, and the action **Sync: follow another connection**. Or just put it on a button for a manual "sync now".
+Opens the presentation the Sync to machine has open, from each Target machine's own active folder (or switches to it if it's already open). File access must be enabled in OSCPoint on those machines.
 
-#### Feedback: Sync: out of step with source connection
+#### Feedback: Sync: machine out of step
 
-Goes red (white text) when the backup isn't on the same slide and build as the main one. Options: **Source slide** (`$(Main:currentSlide)`) and **Source build position** (`$(Main:buildPosition)`).
+Goes red (white text) while the **Machine** (default ZOSCP2) isn't on the same slide and build as the **Sync to** machine (default ZOSCP1).
 
-#### Action: Open presentation matching another connection
+#### The old cross-connection sync
 
-Opens the file with the same name as the main machine's presentation, from this machine's active folder. If it's already open, it switches to it.
-
-- **Presentation name**, default `$(Main:presentationName)`.
-- If the name has no `.ppt` or `.pptx` on the end, I look for a match in this machine's active folder list (not fussy about capitals).
-- If the file isn't in the active folder list, I warn in the log and try anyway.
-- File access must be enabled in OSCPoint on this machine.
-
-#### Presets: Main / backup sync
-
-Under **Main / backup sync → Follow another connection**. Use them on the backup connection, and edit "Main" to match your label.
-
-- **Sync to Main now**: runs the sync once. Goes red when out of step.
-- **Main vs this machine (slide.build)**: shows both positions side by side, green when matched, red when not. It shows this machine as `$(OSCPoint:...)`, so if your backup connection has a different label, edit that too.
-- **Open Main's presentation here**: opens the matching file.
-- **Open Main's presentation, then sync**: opens the matching file, waits 3 seconds, then syncs.
+**Sync: follow another connection**, **Open presentation matching another connection** and **Sync: out of step with source connection** still work, for buttons that follow a separate OSCPoint connection through fields like `$(Main:currentSlide)`. For machines on this connection, the actions above are simpler.
 
 ### OSCPoint Helper: the optional extra
 
-The OSCPoint Helper is a separate little Windows tray app that runs on the PowerPoint machine, alongside OSCPoint. You don't need it for anything above, apart from the "jump straight to the build" sync option. It adds:
+The OSCPoint Helper is a separate little Windows tray app that runs on each PowerPoint machine, alongside OSCPoint. It adds:
 
 - custom slide shows
 - go to a build directly (no flash-through)
@@ -92,69 +100,68 @@ The OSCPoint Helper is a separate little Windows tray app that runs on the Power
 
 **Getting it:** grab `OSCPointHelper.exe` from the [OSCPoint Helper releases page](https://github.com/nisted/oscpoint-helper/releases) and run it on each PowerPoint machine. It's a single file, no installer, no fuss.
 
-#### Settings
+The Helper lives at each machine's **Remote IP**, on the **OSCPoint Helper port** (default 35553; 0 = not used, and Helper actions are ignored with a warning). Its replies come back on the feedback port. I ping each machine's Helper every 5 seconds; if one goes quiet for 12 seconds it's marked offline.
 
-- **OSCPoint Helper port (0 = not used)**: default **35553**. The Helper lives at the same IP as the connection (the **Remote IP**), on this port. Set it to **0** if you're not using it, and Helper actions will be ignored (with a warning in the log).
-- The Helper's replies come back on the connection's **Local port**, same as OSCPoint's.
+Helper actions go to their **Target** machines like every other action. The custom show dropdown is filled from the machine the main variables follow.
 
-I ping the Helper every 5 seconds. If it goes quiet for 12 seconds after being online, it's marked offline and a warning goes in the log.
+**Helper: start custom slide show**: starts a named custom show (Slide Show > Custom Slide Show in PowerPoint). **Custom show**: pick from the list, type a name, or use a variable. **End any running slide show first**: default on.
 
-#### Actions
+**Helper: refresh custom show list**: asks for the latest list.
 
-**Helper: start custom slide show**: starts a named custom show (the ones under Slide Show > Custom Slide Show in PowerPoint).
-- **Custom show**: dropdown filled from the open presentation's list. You can also type a name or use a variable.
-- **End any running slide show first**: default on.
+**Helper: go to build (no flash-through)**: **Slide** (blank = current, the default) and **Build** (0 = before the first build; default 1).
 
-**Helper: refresh custom show list**: asks the Helper for the latest custom show list. No options.
+**Helper: scroll Presenter View notes**: **Direction** (Down, Up, Page down, Page up, To top, To bottom; default Down) and **Lines** (1 to 50, default 1). On a rotary, put Down on rotate right and Up on rotate left.
 
-**Helper: go to build (no flash-through)**: jumps straight to a build using PowerPoint's GotoClick.
-- **Slide (blank = current)**: default blank.
-- **Build (0 = before first build)**: default 1.
+**Helper: Presenter View notes text size**: **Size** (Larger or Smaller; default Larger) and **Steps** (1 to 10, default 1).
 
-**Helper: scroll Presenter View notes**
-- **Direction**: Down (lines), Up (lines), Page down, Page up, To top, To bottom. Default Down (lines).
-- **Lines**: default 1, range 1 to 50. Only used for Down and Up.
-- On a rotary, put "Down" on rotate right and "Up" on rotate left.
+**Helper: VT remaining-time overlay**: **Action** (Enable, Hide, Toggle, Bigger, Smaller, Positioning mode on, Positioning mode off; default Toggle).
 
-**Helper: Presenter View notes text size**
-- **Size**: Larger or Smaller. Default Larger.
-- **Steps**: default 1, range 1 to 10.
-
-**Helper: VT remaining-time overlay**
-- **Action**: Enable, Hide, Toggle, Bigger, Smaller, Positioning mode on, Positioning mode off. Default Toggle.
-
-#### Feedback
-
-**Helper: OSCPoint Helper is responding**: goes green (white text) while the Helper is online. No options.
-
-#### Variables
+**Feedback: Helper: OSCPoint Helper is responding**: green while the Target machine's Helper is online.
 
 | Variable | What's in it |
 | --- | --- |
-| `helperStatus` | OSCPoint Helper status: offline / no-powerpoint / powerpoint / slideshow. Shows "not used" when the Helper port is 0. |
-| `helperVersion` | OSCPoint Helper version. |
-| `customShows` | JSON array of custom slide show names (from OSCPoint Helper). |
+| `helperStatus` | Helper status: offline / no-powerpoint / powerpoint / slideshow, or "not used" when its port is 0. |
+| `helperVersion` | Helper version. |
+| `customShows` | JSON list of the custom slide show names. |
 | `customShowCount` | Number of custom slide shows in the active presentation. |
-
-#### Presets: OSCPoint Helper
-
-- **Custom shows & builds**: Helper status (red, green when the Helper is online), Start custom show (pick the show in the button's action), Refresh custom show list (shows the count), Go to build.
-- **Presenter View notes**: Notes scroll up, Notes scroll down (3 lines each), Notes to top, Notes scroll (rotary, press = top), Notes text larger, Notes text smaller, Notes text size (rotary).
-- **VT remaining-time overlay**: VT timer overlay on/off, VT timer bigger, VT timer smaller, VT timer positioning mode (first press on, second press off).
-
-The Helper status and count presets use `$(OSCPoint:...)`, so edit the label if your connection is called something else.
 
 ### Changing the connection from a button, a trigger or a variable
 
-Swapping between machines mid-show, or want a variable to say where PowerPoint lives? Any of the connection settings (**Remote IP**, **Remote port**, **Local port**, **Connection timeout** and **OSCPoint Helper port**) can be handed over to an action.
+Use the **Set connection settings** action.
 
-1. On the connection page, tick **Can be set by the action** next to each field you want to hand over. That field then locks on the page and shows what the action last set.
-2. Add the **Connection: set settings** action. Its options are just the fields you ticked (nothing ticked yet? It'll tell you so). Fill in the ones to change (variables and expressions welcome); leave a field blank to leave it as is.
-3. To follow a variable, make a trigger on **variable changed** for that variable, with **Connection: set settings** as its action.
+1. **Settings of**: the whole connection (default), or one machine. Only that one's fields show.
+2. Fill in only what you want to change (variables and expressions welcome). Blank = leave as is.
+3. To follow a variable, make a trigger on **variable changed** for that variable, with **Set connection settings** as its action.
 
-When it runs, I write the new values into the connection and reconnect, same as when you save the connection page. If nothing's actually changed, I don't touch a thing. Anything that isn't sensible is skipped, with a note in the log: an IP that isn't a proper IPv4 address, or a number that isn't whole or is outside its range (like port 99999). Ports run 1 to 65535; the timeout 0 to 120 seconds; the Helper port 0 to 65535 (0 = not used).
+Whole connection: Default group, Older buttons go to, Feedback port, Remote port, OSCPoint Helper port, Connection timeout. Each machine: Name, Remote IP, Delay time, Own feedback port (on/off) and its number, Own remote port / Helper port / timeout (on/off) and the three values.
 
-Untick a field and it goes back to whatever it was when you ticked it. No harm done.
+When it runs, I write the new values into the connection and reconnect only the machines that changed. Anything that isn't sensible is skipped, with a note in the log: an IP or host name with odd characters, a port that isn't a whole number from 1 to 65535 (0 to 65535 for the Helper port, 0 = not used), a timeout outside 0 to 120 seconds, a negative delay, or on/off that isn't on or off.
+
+Anything the action has set shows on the connection page as *set by an action*, with a **Change back** switch beside it. Switch it on and Save to go back to what was there before the action changed it. Buttons from the earlier version of this action carry over: their fields move to machine 1 and the connection.
+
+### Variables
+
+Every variable the module had before is still there, following the top connected machine of the default group. On top of that:
+
+| Variable | What's in it |
+| --- | --- |
+| `zoscp1_currentSlide`, `zoscp2_state`... | Every variable again for each machine, starting with its fixed name. |
+| `zoscp1_status` | Not set up / Offline / Connected / Top of (groups). |
+| `zoscp1_name`, `zoscp1_host` | The machine's name and Remote IP. |
+| `follow`, `follow_name` | The machine the main variables follow. |
+| `all_top`, `g1_top` (and `_name`) | The top connected machine of All and of each group. |
+
+### Presets
+
+- **Machines**: the machine the main variables follow; for each machine, a status button (red when offline, green when connected, brighter green when it's the top machine of the default group) and its slide and build.
+- **Main / backup sync**: Sync now (red while ZOSCP2 is out of step with ZOSCP1), ZOSCP1 vs ZOSCP2, Open the top machine's presentation on the others, Open then sync.
+- **OSCPoint Helper**, **Basics**, **Media control**, **File management**: as before, going to the default group.
+
+The presets use `$(OSCPoint:...)`; Companion swaps in your connection's label.
+
+### Upgrading from the single-machine module
+
+Your existing connection becomes machine 1 (ZOSCP1): its Remote IP, and its ports and timeout become the "every machine" settings. Machines 2 and 3 start blank. Existing buttons keep going to machine 1. Point them at a group when you're ready (or set **Older buttons go to** to the default group to move them all at once).
 
 ### Psst. This one's got mates. 🍹
 

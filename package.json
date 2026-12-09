@@ -1,11 +1,12 @@
 {
 	"name": "zinc-oscpoint",
-	"version": "2.2.0-nige.1",
-	"main": "main.js",
+	"version": "3.0.0-rebel.1",
+	"main": "entry.mjs",
 	"scripts": {
 		"format": "prettier -w .",
 		"package": "companion-module-build",
-		"lint": "eslint ./"
+		"lint": "eslint ./",
+		"test": "node --require ./test/register-stubs.cjs --test --test-timeout=120000 test/*.test.cjs"
 	},
 	"license": "MIT",
 	"repository": {

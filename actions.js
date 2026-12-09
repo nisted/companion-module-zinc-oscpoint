@@ -2,13 +2,11 @@
 
 const syncActions = require('./actions-sync')
 const helperActions = require('./actions-helper')
-const { setSettingsAction } = require('./connection-settings')
 
 module.exports = function (self) {
 	self.setActionDefinitions({
 		...syncActions(self, (path, args) => sendOscMessage(path, args)),
 		...helperActions(self),
-		...setSettingsAction(self),
 		next: {
 			name: 'Next',
 			options: [],

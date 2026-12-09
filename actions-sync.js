@@ -110,6 +110,13 @@ module.exports = function (self, sendOscMessage) {
 		self.syncExpected = { slide: tSlide, build: tBuild, time: Date.now() }
 	}
 
+	// Used by the Rebel connection's in-connection sync (any machine as the source)
+	self.syncTo = (opts) => {
+		busy = busy.then(() => doSync(opts)).catch((e) => self.log('error', `Sync error: ${e}`))
+		return busy
+	}
+	self.openMatching = openMatchingFor(self, sendOscMessage)
+
 	return {
 		syncToSource: {
 			name: 'Sync: follow another connection (slide + build)',
@@ -168,8 +175,7 @@ module.exports = function (self, sendOscMessage) {
 			],
 			callback: async (event) => {
 				// serialise so overlapping triggers don't interleave their step sequences
-				busy = busy.then(() => doSync(event.options)).catch((e) => self.log('error', `Sync error: ${e}`))
-				await busy
+				await self.syncTo(event.options)
 			},
 		},
 
@@ -186,26 +192,30 @@ module.exports = function (self, sendOscMessage) {
 					useVariables: true,
 				},
 			],
-			callback: async (event) => {
-				let name = String(event.options.fileName ?? '').trim()
-				if (!name || name === '(none)' || name.startsWith('$(')) {
-					self.log('warn', `Open matching: no presentation name from source ("${name}")`)
-					return
-				}
-				// If the source name has no extension, match against this machine's active folder list
-				if (!/\.pptx?$/i.test(name)) {
-					const match = (self.files || []).find(
-						(f) => f.name.replace(/\.pptx?$/i, '').toLowerCase() === name.toLowerCase()
-					)
-					if (match) name = match.name
-				}
-				const inFolder = (self.files || []).some((f) => f.name === name)
-				if (self.files && self.files.length && !inFolder) {
-					self.log('warn', `Open matching: "${name}" not in active folder list here - trying anyway`)
-				}
-				self.log('info', `Opening ${name}`)
-				sendOscMessage('/oscpoint/files/open', [textArg(name)])
-			},
+			callback: async (event) => self.openMatching(event.options.fileName),
 		},
+	}
+}
+
+function openMatchingFor(self, sendOscMessage) {
+	return (fileName) => {
+		let name = String(fileName ?? '').trim()
+		if (!name || name === '(none)' || name.startsWith('$(')) {
+			self.log('warn', `Open matching: no presentation name from source ("${name}")`)
+			return
+		}
+		// If the source name has no extension, match against this machine's active folder list
+		if (!/\.pptx?$/i.test(name)) {
+			const match = (self.files || []).find(
+				(f) => f.name.replace(/\.pptx?$/i, '').toLowerCase() === name.toLowerCase()
+			)
+			if (match) name = match.name
+		}
+		const inFolder = (self.files || []).some((f) => f.name === name)
+		if (self.files && self.files.length && !inFolder) {
+			self.log('warn', `Open matching: "${name}" not in active folder list here - trying anyway`)
+		}
+		self.log('info', `Opening ${name}`)
+		sendOscMessage('/oscpoint/files/open', [textArg(name)])
 	}
 }

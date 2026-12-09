@@ -1,13 +1,82 @@
-module.exports = [
-	/*
-	 * Place your upgrade scripts here
-	 * Remember that once it has been added it cannot be removed!
-	 */
-	// function (context, props) {
-	// 	return {
-	// 		updatedConfig: null,
-	// 		updatedActions: [],
-	// 		updatedFeedbacks: [],
-	// 	}
-	// },
-]
+// OSCPoint Rebel upgrade scripts. Once added, a script stays: Companion runs each one once.
+const { moveConfigToMachine1 } = require('./rebel/config')
+
+const val = (o) => (o !== null && typeof o === 'object' && 'isExpression' in o ? o.value : o)
+const wrap = (v) => ({ value: v, isExpression: false })
+
+/** The old "Connection: set settings" option ids and where they live now */
+const OldSetSettings = {
+	remotehost: 'm1_host',
+	remoteport: 'remote_port',
+	localport: 'listen_port',
+	heartbeatTimeout: 'heartbeat',
+	helperPort: 'helper_port',
+}
+
+let defaultsCache = null
+function defaults() {
+	// main.js requires this file, so load it only when the script runs
+	if (!defaultsCache) defaultsCache = require('./main').allOptionDefaults()
+	return defaultsCache
+}
+
+/**
+ * OSCPoint Rebel 3.0: the single PowerPoint machine becomes machine 1 (ZOSCP1); every existing
+ * action and feedback gets Target "Older button: as the connection page says" and Delay "each
+ * machine's own", so it carries on going to machine 1, and Companion 5 doesn't skip it for a
+ * blank option. Old "Connection: set settings" buttons move to the new fields.
+ */
+function upgradeToRebel(_context, props) {
+	const result = { updatedConfig: null, updatedSecrets: null, updatedActions: [], updatedFeedbacks: [] }
+	if (props.config && moveConfigToMachine1(props.config)) result.updatedConfig = props.config
+	const d = defaults()
+	for (const action of props.actions ?? []) {
+		let changed = false
+		if (action.actionId === 'connectionSetSettings') {
+			let anyGlobal = false
+			let anyMachine = false
+			for (const [from, to] of Object.entries(OldSetSettings)) {
+				if (action.options[from] === undefined) continue
+				action.options[to] = action.options[from]
+				delete action.options[from]
+				if (String(val(action.options[to]) ?? '').trim() !== '') {
+					if (to.startsWith('m1_')) anyMachine = true
+					else anyGlobal = true
+				}
+				changed = true
+			}
+			if (action.options.which === undefined) {
+				action.options.which = wrap(anyMachine && !anyGlobal ? 'm1' : 'connection')
+				changed = true
+			}
+			if (changed) result.updatedActions.push(action)
+			continue
+		}
+		const own = d.actions[action.actionId]
+		if (!own) continue
+		const want = { ...own, target: 'legacy', delay: 'own' }
+		for (const [k, v] of Object.entries(want)) {
+			if (action.options[k] === undefined) {
+				action.options[k] = wrap(v)
+				changed = true
+			}
+		}
+		if (changed) result.updatedActions.push(action)
+	}
+	for (const fb of props.feedbacks ?? []) {
+		const own = d.feedbacks[fb.feedbackId]
+		if (!own) continue
+		let changed = false
+		for (const [k, v] of Object.entries({ ...own, target: 'legacy' })) {
+			if (fb.options[k] === undefined) {
+				fb.options[k] = wrap(v)
+				changed = true
+			}
+		}
+		if (changed) result.updatedFeedbacks.push(fb)
+	}
+	return result
+}
+
+module.exports = [upgradeToRebel]
+module.exports.upgradeToRebel = upgradeToRebel

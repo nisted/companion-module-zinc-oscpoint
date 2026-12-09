@@ -19,7 +19,7 @@ module.exports = {
 		steps: [],
 		feedbacks: online,
 	},
-	helperCustomShow: btn('Start custom show', 'Custom\nshow', 'helperCustomShowStart', { name: '', endRunning: true }),
+	helperCustomShow: btn('Start custom show', 'Custom\nshow', 'helperCustomShowStart', { name: 'My custom show', endRunning: true }),
 	helperCustomShowRefresh: btn('Refresh custom show list', 'Refresh\nshows\n($(OSCPoint:customShowCount))', 'helperCustomShowRefresh', {}),
 	helperGotoBuild: btn('Go to build', 'Build\n1', 'helperGotoBuild', { slide: '', build: '1' }),
 	helperNotesUp: btn('Notes scroll up', 'Notes\n▲', 'helperNotesScroll', { dir: 'up', lines: 3 }),

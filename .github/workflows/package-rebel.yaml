@@ -1,0 +1,70 @@
+name: Package (rebel-point)
+
+on:
+  push:
+    branches: ['rebel-point']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+      - run: yarn install --non-interactive
+      # Commit the lockfile yarn made, if it changed (Claude sessions can't fetch packages).
+      # Pushes made with the workflow token don't start workflows, so this can't loop.
+      - name: Keep the lockfile
+        if: github.ref == 'refs/heads/rebel-point'
+        run: |
+          if [ -n "$(git status --porcelain yarn.lock)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add yarn.lock
+            git commit -m "Update yarn.lock (made by CI)"
+            git push
+          fi
+      # Nothing is packaged or published unless the tests pass
+      - run: yarn test
+      - run: yarn package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zinc-oscpoint-rebel
+          path: '*.tgz'
+          if-no-files-found: error
+
+      # A push to rebel-point whose package.json version has no release yet publishes it:
+      # tag v<version>, pre-release if the version has a hyphen, notes from .github/RELEASE_NOTES.md.
+      - name: Work out the release
+        id: release
+        if: github.ref == 'refs/heads/rebel-point'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+          case "${version}" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+
+      - name: Publish a new version
+        if: github.ref == 'refs/heads/rebel-point' && steps.release.outputs.new == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.release.outputs.tag }}
+          body_path: .github/RELEASE_NOTES.md
+          prerelease: ${{ steps.release.outputs.prerelease }}
+          files: '*.tgz'
