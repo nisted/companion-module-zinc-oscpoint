@@ -3,8 +3,8 @@
 	"id": "zinc-oscpoint",
 	"name": "OSCPoint",
 	"shortname": "OSCPoint",
-	"description": "OSCPoint Rebel: several PowerPoint machines (main, backup...) running OSCPoint in one connection, with sync and the OSCPoint Helper.",
-	"version": "3.0.0-rebel.1",
+	"description": "OSCPoint Rebel: several PowerPoint machines (main, backup...) running OSCPoint in one connection, with sync and OSCPoint Droid.",
+	"version": "3.0.0-rebel.2",
 	"license": "MIT",
 	"type": "connection",
 	"repository": "git+https://github.com/bitfocus/companion-module-zinc-oscpoint.git",
@@ -33,5 +33,39 @@
 		"PowerPoint",
 		"OSC",
 		"Open Sound Control"
-	]
+	],
+	"bonjourQueries": {
+		"m1_found": {
+			"type": "oscpoint-droid",
+			"protocol": "udp"
+		},
+		"m2_found": {
+			"type": "oscpoint-droid",
+			"protocol": "udp"
+		},
+		"m3_found": {
+			"type": "oscpoint-droid",
+			"protocol": "udp"
+		},
+		"m4_found": {
+			"type": "oscpoint-droid",
+			"protocol": "udp"
+		},
+		"m5_found": {
+			"type": "oscpoint-droid",
+			"protocol": "udp"
+		},
+		"m6_found": {
+			"type": "oscpoint-droid",
+			"protocol": "udp"
+		},
+		"m7_found": {
+			"type": "oscpoint-droid",
+			"protocol": "udp"
+		},
+		"m8_found": {
+			"type": "oscpoint-droid",
+			"protocol": "udp"
+		}
+	}
 }

@@ -62,7 +62,10 @@ function machinePresets(config) {
 function fill(entry, defs, idKey) {
 	const def = defs[entry[idKey]]
 	if (!def) return entry
-	return { ...entry, options: { ...optionDefaults(def.options), ...(entry.options ?? {}) } }
+	// every option the definition has, and only those (one machine has no Target or Delay)
+	const options = optionDefaults(def.options)
+	for (const [k, v] of Object.entries(entry.options ?? {})) if (k in options) options[k] = v
+	return { ...entry, options }
 }
 
 function fillPreset(preset, actions, feedbacks) {
@@ -77,6 +80,16 @@ function fillPreset(preset, actions, feedbacks) {
 	})
 	out.feedbacks = (preset.feedbacks ?? []).map((f) => fill(f, feedbacks, 'feedbackId'))
 	return out
+}
+
+function usesMissing(preset, actions, feedbacks) {
+	for (const step of preset.steps ?? []) {
+		for (const v of Object.values(step)) {
+			const list = Array.isArray(v) ? v : Array.isArray(v?.actions) ? v.actions : []
+			if (list.some((a) => !actions[a.actionId])) return true
+		}
+	}
+	return (preset.feedbacks ?? []).some((f) => !feedbacks[f.feedbackId])
 }
 
 /**
@@ -103,12 +116,17 @@ function buildPresets(self, actions, feedbacks) {
 		],
 	})
 	const filled = {}
-	for (const [id, p] of Object.entries(presets)) filled[id] = fillPreset(p, actions, feedbacks)
+	for (const [id, p] of Object.entries(presets)) {
+		// leave out presets using actions or feedbacks this connection doesn't have (sync, with one machine)
+		if (usesMissing(p, actions, feedbacks)) continue
+		filled[id] = fillPreset(p, actions, feedbacks)
+	}
 	// only list presets that exist (keeps the structure and the presets in step)
 	for (const section of structure) {
 		for (const d of section.definitions ?? []) if (Array.isArray(d.presets)) d.presets = d.presets.filter((id) => filled[id])
+		section.definitions = (section.definitions ?? []).filter((d) => !Array.isArray(d.presets) || d.presets.length > 0)
 	}
-	return { structure, presets: filled }
+	return { structure: structure.filter((section) => section.definitions.length > 0), presets: filled }
 }
 
 module.exports = { buildPresets }

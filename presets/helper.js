@@ -14,8 +14,8 @@ const btn = (name, text, actionId, options, extra = {}) => ({
 module.exports = {
 	helperStatus: {
 		type: 'simple',
-		name: 'Helper status',
-		style: { text: 'Helper\n$(OSCPoint:helperStatus)', size: '14', color: white, bgcolor: combineRgb(150, 0, 0) },
+		name: 'Droid status',
+		style: { text: 'Droid\n$(OSCPoint:helperStatus)', size: '14', color: white, bgcolor: combineRgb(150, 0, 0) },
 		steps: [],
 		feedbacks: online,
 	},

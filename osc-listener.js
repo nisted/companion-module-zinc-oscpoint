@@ -55,7 +55,7 @@ const oscListener = {
 		this.helperTimer = null
 	},
 
-	// ---- OSCPoint Helper (separate app, own port, replies to our local port) ----
+	// ---- OSCPoint Droid (separate app, own port, replies to our local port) ----
 	helperLastSeen: 0,
 	helperTimer: null,
 	startHelperPing: function (self) {
@@ -71,7 +71,7 @@ const oscListener = {
 			self.oscSend(self.config.remotehost, port, '/oscpoint/helper/ping', [])
 			if (self.helperOnline && Date.now() - this.helperLastSeen > 12000) {
 				self.helperOnline = false
-				self.log('warn', 'OSCPoint Helper stopped responding')
+				self.log('warn', 'OSCPoint Droid stopped responding')
 				self.setVariableValues({ helperStatus: 'offline' })
 				self.checkFeedbacks('helperOnline')
 			}
@@ -83,7 +83,7 @@ const oscListener = {
 		this.helperLastSeen = Date.now()
 		if (!self.helperOnline) {
 			self.helperOnline = true
-			self.log('info', 'OSCPoint Helper is responding')
+			self.log('info', 'OSCPoint Droid is responding')
 			self.checkFeedbacks('helperOnline')
 		}
 		const what = oscMsg.address.substring('/oscpoint/helper/'.length)
@@ -100,7 +100,7 @@ const oscListener = {
 				try {
 					list = JSON.parse(arg0)
 				} catch (e) {
-					return self.log('error', `Helper: bad custom show list: ${e}`)
+					return self.log('error', `Droid: bad custom show list: ${e}`)
 				}
 				self.customShows = Array.isArray(list) ? list : []
 				self.setVariableValues({
@@ -111,7 +111,7 @@ const oscListener = {
 				break
 			}
 			default:
-				self.log('debug', `Helper: unhandled ${oscMsg.address}`)
+				self.log('debug', `Droid: unhandled ${oscMsg.address}`)
 		}
 	},
 	mediaDuration: 0,

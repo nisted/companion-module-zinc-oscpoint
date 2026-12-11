@@ -210,7 +210,7 @@ test('Helper actions go to each Target machine on its own Helper port; feedbacks
 		assert.equal(helper.length, 1, 'machine 1 has the Helper off, so only machine 2 gets it')
 		assert.equal(helper[0].host, '127.0.0.3')
 		assert.equal(helper[0].port, p.helper)
-		assert.ok(r.logs.some(([l, m]) => l === 'warn' && /ZOSCP1 Main: Helper action/.test(m)), 'machine 1 logs why')
+		assert.ok(r.logs.some(([l, m]) => l === 'warn' && /ZOSCP1 Main: Droid action/.test(m)), 'machine 1 logs why')
 		// a feedback follows its Target
 		t.pp2.state = 'edit'
 		t.pp2.feedback()

@@ -1,4 +1,4 @@
-// Actions for the OSCPoint Helper (nisted/oscpoint-helper), a separate Windows tray app that
+// Actions for OSCPoint Droid (nisted/oscpoint-droid), a separate Windows tray app that
 // runs on the PowerPoint machine alongside OSCPoint and listens on its own UDP port.
 
 const textArg = (s) => {
@@ -16,7 +16,7 @@ module.exports = function (self) {
 
 	const send = (cmd, args = []) => {
 		if (!helperEnabled()) {
-			self.log('warn', `Helper action "${cmd}" ignored - helper port is off in the connection config`)
+			self.log('warn', `Droid action "${cmd}" ignored - the OSCPoint Droid port is off in the connection config`)
 			return
 		}
 		self.oscSend(self.config.remotehost, helperPort(), `/oscpoint/helper/${cmd}`, args)
@@ -29,7 +29,7 @@ module.exports = function (self) {
 
 	return {
 		helperCustomShowStart: {
-			name: 'Helper: start custom slide show',
+			name: 'Droid: start custom slide show',
 			description: 'Starts a named custom slide show (Slide Show > Custom Slide Show in PowerPoint).',
 			options: [
 				{
@@ -55,12 +55,12 @@ module.exports = function (self) {
 			},
 		},
 		helperCustomShowRefresh: {
-			name: 'Helper: refresh custom show list',
+			name: 'Droid: refresh custom show list',
 			options: [],
 			callback: async () => send('customshow/list'),
 		},
 		helperGotoBuild: {
-			name: 'Helper: go to build (no flash-through)',
+			name: 'Droid: go to build (no flash-through)',
 			description: 'Jumps straight to a build using PowerPoint GotoClick. Leave slide blank for the current slide.',
 			options: [
 				{ type: 'textinput', label: 'Slide (blank = current)', id: 'slide', default: '', useVariables: true },
@@ -80,7 +80,7 @@ module.exports = function (self) {
 			},
 		},
 		helperNotesScroll: {
-			name: 'Helper: scroll Presenter View notes',
+			name: 'Droid: scroll Presenter View notes',
 			description: 'For rotaries: put "Down" on rotate right and "Up" on rotate left.',
 			options: [
 				{
@@ -118,7 +118,7 @@ module.exports = function (self) {
 			},
 		},
 		helperNotesFont: {
-			name: 'Helper: Presenter View notes text size',
+			name: 'Droid: Presenter View notes text size',
 			options: [
 				{
 					type: 'dropdown',
@@ -136,7 +136,7 @@ module.exports = function (self) {
 				send(`notes/font/${event.options.dir}`, [{ type: 'i', value: parseInt(event.options.times) || 1 }]),
 		},
 		helperOverlay: {
-			name: 'Helper: VT remaining-time overlay',
+			name: 'Droid: VT remaining-time overlay',
 			options: [
 				{
 					type: 'dropdown',

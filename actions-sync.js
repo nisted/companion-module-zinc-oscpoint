@@ -152,7 +152,7 @@ module.exports = function (self, sendOscMessage) {
 				},
 				{
 					type: 'checkbox',
-					label: 'Use OSCPoint Helper to jump straight to the build (no flash-through)',
+					label: 'Use OSCPoint Droid to jump straight to the build (no flash-through)',
 					id: 'useHelper',
 					default: false,
 				},

@@ -13,7 +13,11 @@ Each PowerPoint machine on the connection is a **machine**. Every machine has tw
 - a **fixed name**, ZOSCP1, ZOSCP2, ZOSCP3 and so on, which never changes. Buttons and variables use it behind the scenes, so renaming a machine breaks nothing.
 - a **name of your own** (Main, Backup, Spare...), shown in dropdowns, the Target field, logs and status. Defaults: Main, Backup, Backup 2.
 
-**Number of PowerPoint machines** sets how many there are (default 3, no real limit). Raise it, Save, then close and reopen the connection page to see the new ones. A machine with a blank **Remote IP** isn't used.
+**Number of PowerPoint machines** sets how many there are (default 3, no real limit). Raise it, Save, then close and reopen the connection page to see the new ones. A machine with no IP isn't used.
+
+**Just the one machine?** Set the number to 1 and everything about groups, targets and delays disappears: the connection page shows only what one machine needs, and actions and feedbacks lose their Target and Delay fields. The sync actions and the out-of-step feedback go too (nothing to sync with). Raise the number again and it all comes back, settings intact.
+
+Each machine has its own section on the connection page, headed by a bar with its fixed name and your name for it.
 
 Machines go in **groups**, in priority order. Group 1 starts as **Show** with machines `1, 2` (Main first, then Backup). There's also a built-in group **All** (every machine, in slot order). **Default group** picks which group a button uses when its Target is "Default group"; it starts as All.
 
@@ -28,6 +32,18 @@ Every action and feedback has a **Target**:
 **Step-up:** if the top machine goes quiet, the next connected one in the group steps up and fires with no delay. Offline machines are left out.
 
 **Feedbacks** show the top connected machine of their Target. The **main variables** (`$(OSCPoint:currentSlide)` and the rest, same names as before) follow the top connected machine of the default group.
+
+### Setting each machine's IP
+
+Three ways, top one wins:
+
+1. **PowerPoint machine (found on the network)**: machines running [OSCPoint Droid](#oscpoint-droid-the-optional-extra) announce themselves, and show up in this list. Pick one and you're done. Machines 1 to 8 have this list. **Manual** (the default) means use the fields below.
+2. **Network** plus **Last number of the IP**: the Network list shows the networks this Companion computer is on, as the first three numbers of the IP (for example `10.66.200.…`). Pick the one the PowerPoint machine is on and type its last number (21 for 10.66.200.21). A network saved earlier that this computer isn't on any more stays in the list, marked "not on this computer".
+3. **Type the full IP**: pick it from the Network list and type the whole address (or a host name) into **Remote IP**.
+
+A machine set up before this version keeps its IP as "Type the full IP". The **This Companion computer** line near the top of the connection page shows this computer's own IPs: that's where each PowerPoint machine's OSCPoint ribbon should send its feedback.
+
+An IP set by the **Set connection settings** action wins over all three until you use its **Change back** switch.
 
 ### Connection status: no fibbing
 
@@ -45,14 +61,14 @@ You'll need OSC feedbacks switched on in OSCPoint for any of this to work. No fe
 
 | Setting | Default | What it's for |
 | --- | --- | --- |
-| Feedback port | 35550 | Where every machine sends its feedback (set on each machine's OSCPoint ribbon tab). Machines are told apart by their IP, so each needs its own IP. |
+| Feedback port | 35550 | Where every machine sends its feedback (set on each machine's OSCPoint ribbon tab, with this Companion computer's IP). Machines are told apart by their IP. |
 | Remote port | 35551 | OSCPoint's own port on each machine. |
-| OSCPoint Helper port | 35553 | The Helper's port on each machine. 0 = not used. |
+| OSCPoint Droid port | 35553 | OSCPoint Droid's port on each machine. 0 = not used. |
 
-These are set once for every machine. Two switches on each machine let it have its own instead:
+These are set once for every machine. With more than one machine, two switches on each machine let it have its own instead:
 
-- **Own feedback port**: the machine sends its feedback to its own port (handy if two machines share an IP, or a firewall needs separate ports).
-- **Own remote port / Helper port / timeout**: the machine uses its own three.
+- **Own feedback port**: the machine sends its feedback to its own port.
+- **Own remote port / OSCPoint Droid port / timeout**: the machine uses its own three.
 
 Feedback from an IP that isn't one of the machines is ignored (once, with a note in the log). If there's only one machine on a port, I don't fuss about its IP.
 
@@ -69,7 +85,7 @@ Moves every connected machine of the **Target** to the same slide and build as t
 | Target | Default group | The machines to bring into step. The Sync to machine itself is left alone. |
 | Sync to | Top connected machine of the Target's group | The machine the others follow. Any machine can be picked. |
 | Also mirror start / end / pause of the slide show | On | If the Sync to machine's show has ended, the others end theirs. If theirs isn't running, it starts at the right slide. Pause and resume are copied too. |
-| Use OSCPoint Helper to jump straight to the build | Off | Where a machine's Helper is responding, jumps straight to the slide and build instead of stepping through each build. |
+| Use OSCPoint Droid to jump straight to the build | Off | Where a machine's OSCPoint Droid is responding, jumps straight to the slide and build instead of stepping through each build. |
 | Delay between build steps (ms) | 30 | Gap between each Next or Previous when stepping through builds. 0 to 1000. |
 | Wait after starting slide show (ms) | 1000 | How long to wait after starting a show before stepping to the build. 0 to 10000. |
 
@@ -89,39 +105,42 @@ Goes red (white text) while the **Machine** (default ZOSCP2) isn't on the same s
 
 **Sync: follow another connection**, **Open presentation matching another connection** and **Sync: out of step with source connection** still work, for buttons that follow a separate OSCPoint connection through fields like `$(Main:currentSlide)`. For machines on this connection, the actions above are simpler.
 
-### OSCPoint Helper: the optional extra
+### OSCPoint Droid: the optional extra
 
-The OSCPoint Helper is a separate little Windows tray app that runs on each PowerPoint machine, alongside OSCPoint. It adds:
+OSCPoint Droid (it used to be called OSCPoint Helper) is a little Windows tray app that runs on each PowerPoint machine, alongside OSCPoint. It's part of this Rebel, not OSCPoint itself. It adds:
 
 - custom slide shows
 - go to a build directly (no flash-through)
 - Presenter View notes: scrolling and text size
 - a VT remaining-time overlay
+- **found on the network**: the machine announces itself, so it turns up in the connection page's "found on the network" list
 
-**Getting it:** grab `OSCPointHelper.exe` from the [OSCPoint Helper releases page](https://github.com/nisted/oscpoint-helper/releases) and run it on each PowerPoint machine. It's a single file, no installer, no fuss.
+**Download it here: [OSCPoint Droid, latest version](https://github.com/nisted/oscpoint-droid/releases/latest).** Grab `OSCPointDroid.exe` and run it on each PowerPoint machine. It's a single file, no installer, no fuss. It needs Windows 10 (1809 or later) or Windows 11. It sits in the system tray. Right-click it for **Open settings file**, where you can change its port (`ListenPort`, default 35553) or switch the network announcement off (`Announce`: false), then restart it. To have it start with Windows, put a shortcut to it in the Startup folder. Already running the old OSCPoint Helper? Close it and run the Droid instead: it picks up the Helper's settings.
 
-The Helper lives at each machine's **Remote IP**, on the **OSCPoint Helper port** (default 35553; 0 = not used, and Helper actions are ignored with a warning). Its replies come back on the feedback port. I ping each machine's Helper every 5 seconds; if one goes quiet for 12 seconds it's marked offline.
+Nothing else needs installing: OSCPoint itself (the PowerPoint add-in) does the rest. Without the Droid, everything except the list above still works.
 
-Helper actions go to their **Target** machines like every other action. The custom show dropdown is filled from the machine the main variables follow.
+The Droid lives at each machine's IP, on the **OSCPoint Droid port** (default 35553; 0 = not used, and Droid actions are ignored with a warning). Its replies come back on the feedback port. I ping each machine's Droid every 5 seconds; if one goes quiet for 12 seconds it's marked offline.
 
-**Helper: start custom slide show**: starts a named custom show (Slide Show > Custom Slide Show in PowerPoint). **Custom show**: pick from the list, type a name, or use a variable. **End any running slide show first**: default on.
+Droid actions go to their **Target** machines like every other action. The custom show dropdown is filled from the machine the main variables follow.
 
-**Helper: refresh custom show list**: asks for the latest list.
+**Droid: start custom slide show**: starts a named custom show (Slide Show > Custom Slide Show in PowerPoint). **Custom show**: pick from the list, type a name, or use a variable. **End any running slide show first**: default on.
 
-**Helper: go to build (no flash-through)**: **Slide** (blank = current, the default) and **Build** (0 = before the first build; default 1).
+**Droid: refresh custom show list**: asks for the latest list.
 
-**Helper: scroll Presenter View notes**: **Direction** (Down, Up, Page down, Page up, To top, To bottom; default Down) and **Lines** (1 to 50, default 1). On a rotary, put Down on rotate right and Up on rotate left.
+**Droid: go to build (no flash-through)**: **Slide** (blank = current, the default) and **Build** (0 = before the first build; default 1).
 
-**Helper: Presenter View notes text size**: **Size** (Larger or Smaller; default Larger) and **Steps** (1 to 10, default 1).
+**Droid: scroll Presenter View notes**: **Direction** (Down, Up, Page down, Page up, To top, To bottom; default Down) and **Lines** (1 to 50, default 1). On a rotary, put Down on rotate right and Up on rotate left.
 
-**Helper: VT remaining-time overlay**: **Action** (Enable, Hide, Toggle, Bigger, Smaller, Positioning mode on, Positioning mode off; default Toggle).
+**Droid: Presenter View notes text size**: **Size** (Larger or Smaller; default Larger) and **Steps** (1 to 10, default 1).
 
-**Feedback: Helper: OSCPoint Helper is responding**: green while the Target machine's Helper is online.
+**Droid: VT remaining-time overlay**: **Action** (Enable, Hide, Toggle, Bigger, Smaller, Positioning mode on, Positioning mode off; default Toggle).
+
+**Feedback: Droid: OSCPoint Droid is responding**: green while the Target machine's Droid is online.
 
 | Variable | What's in it |
 | --- | --- |
-| `helperStatus` | Helper status: offline / no-powerpoint / powerpoint / slideshow, or "not used" when its port is 0. |
-| `helperVersion` | Helper version. |
+| `helperStatus` | Droid status: offline / no-powerpoint / powerpoint / slideshow, or "not used" when its port is 0. (The variable names haven't changed, so existing buttons keep working.) |
+| `helperVersion` | Droid version. |
 | `customShows` | JSON list of the custom slide show names. |
 | `customShowCount` | Number of custom slide shows in the active presentation. |
 
@@ -133,9 +152,9 @@ Use the **Set connection settings** action.
 2. Fill in only what you want to change (variables and expressions welcome). Blank = leave as is.
 3. To follow a variable, make a trigger on **variable changed** for that variable, with **Set connection settings** as its action.
 
-Whole connection: Default group, Older buttons go to, Feedback port, Remote port, OSCPoint Helper port, Connection timeout. Each machine: Name, Remote IP, Delay time, Own feedback port (on/off) and its number, Own remote port / Helper port / timeout (on/off) and the three values.
+Whole connection: Default group, Older buttons go to, Feedback port, Remote port, OSCPoint Droid port, Connection timeout. Each machine: Name, Remote IP, Delay time, Own feedback port (on/off) and its number, Own remote port / OSCPoint Droid port / timeout (on/off) and the three values. Setting a Remote IP this way overrides the found-on-the-network and Network choices until you use Change back.
 
-When it runs, I write the new values into the connection and reconnect only the machines that changed. Anything that isn't sensible is skipped, with a note in the log: an IP or host name with odd characters, a port that isn't a whole number from 1 to 65535 (0 to 65535 for the Helper port, 0 = not used), a timeout outside 0 to 120 seconds, a negative delay, or on/off that isn't on or off.
+When it runs, I write the new values into the connection and reconnect only the machines that changed. Anything that isn't sensible is skipped, with a note in the log: an IP or host name with odd characters, a port that isn't a whole number from 1 to 65535 (0 to 65535 for the OSCPoint Droid port, 0 = not used), a timeout outside 0 to 120 seconds, a negative delay, or on/off that isn't on or off.
 
 Anything the action has set shows on the connection page as *set by an action*, with a **Change back** switch beside it. Switch it on and Save to go back to what was there before the action changed it. Buttons from the earlier version of this action carry over: their fields move to machine 1 and the connection.
 
@@ -155,13 +174,13 @@ Every variable the module had before is still there, following the top connected
 
 - **Machines**: the machine the main variables follow; for each machine, a status button (red when offline, green when connected, brighter green when it's the top machine of the default group) and its slide and build.
 - **Main / backup sync**: Sync now (red while ZOSCP2 is out of step with ZOSCP1), ZOSCP1 vs ZOSCP2, Open the top machine's presentation on the others, Open then sync.
-- **OSCPoint Helper**, **Basics**, **Media control**, **File management**: as before, going to the default group.
+- **OSCPoint Droid**, **Basics**, **Media control**, **File management**: as before, going to the default group.
 
 The presets use `$(OSCPoint:...)`; Companion swaps in your connection's label.
 
 ### Upgrading from the single-machine module
 
-Your existing connection becomes machine 1 (ZOSCP1): its Remote IP, and its ports and timeout become the "every machine" settings. Machines 2 and 3 start blank. Existing buttons keep going to machine 1. Point them at a group when you're ready (or set **Older buttons go to** to the default group to move them all at once).
+Your existing connection becomes machine 1 (ZOSCP1): its Remote IP (as "Type the full IP"), and its ports and timeout become the "every machine" settings. Machines 2 and 3 start blank. Anything new gets its default, and it's saved straight away, so the connection page's Save button works first time. Existing buttons keep going to machine 1. Point them at a group when you're ready (or set **Older buttons go to** to the default group to move them all at once).
 
 ### Psst. This one's got mates. 🍹
 

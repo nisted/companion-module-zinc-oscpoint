@@ -143,3 +143,111 @@ test('upgrade: the single-machine connection becomes ZOSCP1; old buttons keep go
 	const again = upgrades[0]({}, { config: c, actions: [], feedbacks: [] })
 	assert.equal(again.updatedConfig, null)
 })
+
+test('Save works after an upgrade: every filled-in setting is saved back on start', async () => {
+	const res = upgrades[0]({}, { config: { remotehost: '10.0.0.5', remoteport: 35551, localport: 35560, heartbeatTimeout: 10, helperPort: 0 }, actions: [], feedbacks: [] })
+	const stored = res.updatedConfig
+	const r = new Rebel({ label: 'OSCPoint' })
+	await r.init({ ...stored })
+	const saved = r.savedConfig
+	assert.ok(saved, 'the filled-in config was saved back')
+	assert.equal(saved.g1_name, 'Show')
+	assert.equal(saved.g1_members, '1, 2')
+	for (let slot = 1; slot <= 3; slot++) {
+		assert.ok(saved[`m${slot}_name`], `machine ${slot} has a name`)
+		assert.equal(saved[`m${slot}_delay`], '0', `machine ${slot} delay is filled`)
+		assert.ok(saved[`m${slot}_net`], `machine ${slot} network is filled`)
+	}
+	assert.equal(saved.m1_net, 'full', 'the upgraded IP stays as typed')
+	assert.equal(saved.m1_host, '10.0.0.5')
+	// every dropdown on the page holds one of its choices (Companion greys out Save otherwise)
+	for (const f of GetConfigFields(saved)) {
+		if (f.type !== 'dropdown' || f.allowCustom) continue
+		assert.ok(f.choices.some((c) => c.id === saved[f.id]), `${f.id} = ${saved[f.id]} is a choice`)
+	}
+	// saving from the page with gaps fills and saves again
+	r.savedConfig = null
+	const gappy = { ...saved }
+	delete gappy.m2_delay
+	await r.configUpdated(gappy)
+	assert.equal(r.savedConfig?.m2_delay, '0')
+	await r.destroy()
+})
+
+test('one PowerPoint machine: no Target, Delay or sync; the page hides multi-machine settings', async () => {
+	const r = await rebel({ machine_count: 1, m1_host: '127.0.0.9' })
+	for (const [id, d] of Object.entries(r.actions)) {
+		assert.ok(!d.options.some((o) => o.id === 'target' || o.id === 'delay'), `action ${id} has no Target/Delay`)
+	}
+	for (const [id, d] of Object.entries(r.feedbacks)) {
+		assert.ok(!d.options.some((o) => o.id === 'target'), `feedback ${id} has no Target`)
+	}
+	assert.equal(r.actions.syncMachines, undefined)
+	assert.equal(r.actions.openFromMachine, undefined)
+	assert.equal(r.feedbacks.syncOutOfStep, undefined)
+	const ids = new Set([...Object.keys(r.actions), ...Object.keys(r.feedbacks)])
+	const { structure, presets } = r.presets
+	assert.ok(Object.keys(presets).length > 10, 'presets are there')
+	for (const [pid, p] of Object.entries(presets)) {
+		for (const step of p.steps ?? []) {
+			for (const a of Object.values(step).filter(Array.isArray).flat()) {
+				assert.ok(ids.has(a.actionId), `${pid} uses ${a.actionId}`)
+				assert.ok(!('target' in a.options) && !('delay' in a.options), `${pid}: no Target/Delay`)
+			}
+		}
+		for (const f of p.feedbacks ?? []) assert.ok(ids.has(f.feedbackId), `${pid} uses ${f.feedbackId}`)
+	}
+	const listed = new Set(structure.flatMap((s) => s.definitions.flatMap((d) => d.presets ?? [])))
+	for (const id of listed) assert.ok(presets[id], `section lists ${id}, which exists`)
+	const fields = GetConfigFields(r.config)
+	const multi = fields.filter((f) => /machine_count\) > 1/.test(f.isVisibleExpression ?? '')).map((f) => f.id)
+	for (const id of ['group_count', 'default_group', 'legacy_target', 'm1_delay', 'm1_own_port', 'm1_own']) assert.ok(multi.includes(id), `${id} hidden with one machine`)
+	assert.ok(!multi.includes('m1_host') && !multi.includes('listen_port'))
+	await r.destroy()
+	// two machines: Target and Delay come back
+	const r2 = await rebel({ machine_count: 2 })
+	assert.ok(r2.actions.next.options.some((o) => o.id === 'target'))
+	assert.ok(r2.actions.syncMachines)
+	await r2.destroy()
+})
+
+test('IP fields: found on the network, network + last number, or the full IP', () => {
+	const { machineHost, machineSettings, localNetworks } = require('../rebel/config.js')
+	assert.equal(machineHost({ m1_net: '10.66.200.', m1_octet: '21' }, 1), '10.66.200.21')
+	assert.equal(machineHost({ m1_net: '10.66.200.', m1_octet: '300' }, 1), '', 'last number over 255 is not used')
+	assert.equal(machineHost({ m1_net: 'full', m1_host: ' 10.1.1.1 ' }, 1), '10.1.1.1')
+	assert.equal(machineHost({ m1_found: '10.0.0.7:35553', m1_net: 'full', m1_host: '10.1.1.1' }, 1), '10.0.0.7', 'found wins')
+	assert.equal(machineHost({ m1_found: '10.0.0.7:35553', m1_host: '10.9.9.9', m1_host_set: true }, 1), '10.9.9.9', 'an IP set by an action wins')
+	assert.equal(machineSettings({ m2_net: '192.168.1.', m2_octet: '5' }, 2).remotehost, '192.168.1.5')
+	const config = validateConfig({ machine_count: 9, m1_net: '172.31.99.' })
+	const fields = GetConfigFields(config)
+	const net = fields.find((f) => f.id === 'm1_net')
+	assert.ok(net.choices.some((c) => c.id === 'full'), 'Type the full IP is always there')
+	assert.ok(net.choices.some((c) => c.id === '172.31.99.' && /not on this computer/.test(c.label)), 'a saved network not here is kept')
+	for (const n of localNetworks()) assert.ok(net.choices.some((c) => c.id === n.prefix))
+	assert.equal(fields.find((f) => f.id === 'm1_found').type, 'bonjour-device')
+	assert.equal(fields.find((f) => f.id === 'm9_found'), undefined, 'the found list is on machines 1 to 8')
+	const manifest = require('../companion/manifest.json')
+	for (let n = 1; n <= 8; n++) assert.equal(manifest.bonjourQueries[`m${n}_found`].type, 'oscpoint-droid')
+	assert.ok(fields.find((f) => f.id === 'local-ips'), "this computer's IPs are shown")
+})
+
+test('connection page: More info links point at real help sections; the whole help is at the bottom', () => {
+	const fs = require('node:fs')
+	const { render, helpFile, outFile } = require('../tools/sync-help.cjs')
+	const { helpAnchor } = require('../rebel/config.js')
+	const help = fs.readFileSync(helpFile, 'utf8')
+	assert.equal(fs.readFileSync(outFile, 'utf8'), render(help), 'rebel/help-text.js matches HELP.md (run node tools/sync-help.cjs)')
+	const anchors = new Set(help.split('\n').filter((l) => /^#+ /.test(l)).map((l) => helpAnchor(l.replace(/^#+ /, ''))))
+	const fields = GetConfigFields(validateConfig({ machine_count: 2 }))
+	const infos = fields.filter((f) => f.id.endsWith('_info'))
+	assert.ok(infos.length >= 4)
+	for (const f of infos) {
+		const m = /HELP\.md(#[^"]+)"/.exec(f.value)
+		assert.ok(m && anchors.has(m[1]), `${f.id} links to a real section (${m?.[1]})`)
+	}
+	assert.equal(fields[fields.length - 1].id, 'help_all')
+	assert.ok(fields[fields.length - 1].value.includes('OSCPoint Droid: the optional extra'))
+	assert.ok(help.includes('https://github.com/nisted/oscpoint-droid/releases/latest'), 'help links straight to the Droid download')
+	assert.ok(!/share an IP/.test(help + JSON.stringify(fields)), 'no shared-IP remark')
+})

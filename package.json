@@ -1,6 +1,6 @@
 {
 	"name": "zinc-oscpoint",
-	"version": "3.0.0-rebel.1",
+	"version": "3.0.0-rebel.2",
 	"main": "entry.mjs",
 	"scripts": {
 		"format": "prettier -w .",

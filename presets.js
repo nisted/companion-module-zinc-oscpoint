@@ -53,13 +53,13 @@ module.exports = function () {
 	},
 	{
 		id: 'helper_section',
-		name: 'OSCPoint Helper',
+		name: 'OSCPoint Droid',
 		definitions: [
 			{
 				id: 'helper_shows',
 				type: 'simple',
 				name: 'Custom shows & builds',
-				description: 'Needs the OSCPoint Helper app running on the PowerPoint machine. Pick the show in the button\'s action.',
+				description: 'Needs the OSCPoint Droid app running on the PowerPoint machine. Pick the show in the button\'s action.',
 				presets: ['helperStatus', 'helperCustomShow', 'helperCustomShowRefresh', 'helperGotoBuild'],
 			},
 			{

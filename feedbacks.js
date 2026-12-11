@@ -4,9 +4,9 @@ const { graphics } = require('companion-module-utils')
 module.exports = async function (self) {
 	self.setFeedbackDefinitions({
 		helperOnline: {
-			name: 'Helper: OSCPoint Helper is responding',
+			name: 'Droid: OSCPoint Droid is responding',
 			type: 'boolean',
-			label: 'Helper online',
+			label: 'Droid online',
 			defaultStyle: { bgcolor: combineRgb(0, 150, 0), color: combineRgb(255, 255, 255) },
 			options: [],
 			callback: () => !!self.helperOnline,

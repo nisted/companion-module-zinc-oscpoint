@@ -1,13 +1,13 @@
 OSCPoint Rebel: the Zinc OSCPoint module, plus the Rebel additions. Pre-release, not yet tried on real PowerPoint machines.
 
-New in 3.0.0-rebel.1
+New in 3.0.0-rebel.2
 
-- **Several PowerPoint machines in one connection** (default 3, as many as you like). Each machine has a fixed name (ZOSCP1, ZOSCP2...) used by buttons and variables, and a name of your own (Main, Backup...) shown everywhere else.
-- **Groups** with a priority order, and a **Target** on every action and feedback. The top connected machine fires straight away, the others after their delay; if the top one goes quiet the next connected one steps up with no delay.
-- **Delay time (ms)** per machine, overridable per action: 0 or more, no upper limit.
-- **One shared feedback port** (default 35550), machines told apart by their IP; any machine can have its own port instead. Remote port, Helper port and connection timeout are set once for every machine, and any machine can have its own.
-- **Feedbacks and main variables** follow the top connected machine; every machine also has its own copy of every variable plus a status variable.
-- **Sync inside the connection**: bring a machine or group into step (slide, build, show start/end/pause) with any machine, by default the group's top machine; open that machine's presentation on the others; an out-of-step feedback per machine. The old cross-connection sync actions still work.
-- **Set connection settings**: pick the whole connection or one machine; anything it sets shows on the connection page with a Change back switch; impossible values are skipped and logged.
-- Tooltips on every option and connection field; machine status presets; existing buttons carry over and keep going to machine 1 unless you say otherwise.
-- Fixed: with a connection timeout under 5 seconds, a quiet machine was marked offline before it had been asked to reply.
+- **Fixed: Save greyed out on an upgraded connection.** Settings the module fills in (group, machine names, delays) are now saved straight back, on start and on every save.
+- **This Companion computer's IPs** are shown on the connection page, ready to type into each machine's OSCPoint ribbon.
+- **Found on the network**: PowerPoint machines running OSCPoint Droid 0.2.0 or later show up in a list on machines 1 to 8. Pick one, no typing.
+- **IP fields**: pick one of this computer's networks (first three numbers) and type the last number, or type the full IP.
+- **One machine?** Set the number of machines to 1 and only single-machine settings show; actions and feedbacks lose Target and Delay, and the sync actions and presets go.
+- **Each machine has its own section** on the connection page, with a heading bar.
+- **OSCPoint Helper is now OSCPoint Droid**, with a direct download link in the help: https://github.com/nisted/oscpoint-droid/releases/latest . Existing buttons and variables keep working.
+- **More info** links beside the trickier settings, and the whole help at the bottom of the connection page.
+- Removed a misleading remark about two machines sharing an IP.

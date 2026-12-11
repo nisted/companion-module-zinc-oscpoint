@@ -11,7 +11,7 @@ const T = {
 	'syncToSource.mirrorStartStop':
 		'On (default): ends this show when the other ends, starts it at the right slide if it isn\'t running, and copies pause and resume. Off: slide and build only.',
 	'syncToSource.useHelper':
-		'Off (default): steps through builds with Next/Previous. On: when the OSCPoint Helper is responding, jumps straight to the slide and build.',
+		'Off (default): steps through builds with Next/Previous. On: when OSCPoint Droid is responding, jumps straight to the slide and build.',
 	'syncToSource.stepDelay': 'Gap between each Next or Previous when stepping through builds, 0 to 1000 ms. Default: 30.',
 	'syncToSource.startDelay': 'How long to wait after starting a show before stepping to the build, 0 to 10000 ms. Default: 1000.',
 	'openMatchingPresentation.fileName':

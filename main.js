@@ -59,6 +59,8 @@ class OscpointRebel extends InstanceBase {
 
 	async init(config) {
 		this.config = validateConfig({ ...config })
+		// save back anything filled in (an upgraded config arrives with gaps, and Companion greys out Save until they're filled)
+		if (configChanged(config, this.config)) this.saveConfig(this.config)
 		this.log('info', 'OSCPoint Rebel started')
 		this.startMachines()
 		this.updateSockets()
@@ -68,7 +70,8 @@ class OscpointRebel extends InstanceBase {
 
 	async configUpdated(config) {
 		const next = validateConfig({ ...config })
-		if (applyConnectionPage(this.config, next)) this.saveConfig(next)
+		const fromPage = applyConnectionPage(this.config, next)
+		if (fromPage || configChanged(config, next)) this.saveConfig(next)
 		this.useConfig(next)
 	}
 
@@ -198,7 +201,7 @@ class OscpointRebel extends InstanceBase {
 		if (onPort.length === 0) return
 		const matches = onPort.filter((m) => normaliseIp(m.ip) === from)
 		let target = matches[0]
-		if (matches.length > 1) this.warnRouting(`ip:${from}:${port}`, `Two machines on feedback port ${port} have the IP ${from}; giving its feedback to ${machineLabel(this.config, target.slot)}. Give one of them its own feedback port.`)
+		if (matches.length > 1) this.warnRouting(`ip:${from}:${port}`, `Two machines on feedback port ${port} have the IP ${from}; giving its feedback to ${machineLabel(this.config, target.slot)}. Check the IPs on the connection page.`)
 		if (!target && onPort.length === 1) target = onPort[0] // one machine on this port: no need to match the IP
 		if (!target) {
 			this.warnRouting(`unknown:${from}:${port}`, `Feedback on port ${port} from ${from}, which isn't a machine on this connection; ignored.`)
@@ -381,6 +384,11 @@ class OscpointRebel extends InstanceBase {
 		this.queueChecks([])
 	}
 
+	/** One PowerPoint machine: no groups, targets or delays */
+	single() {
+		return machineCount(this.config) === 1
+	}
+
 	targetOption(tooltip) {
 		return {
 			type: 'dropdown',
@@ -419,11 +427,18 @@ class OscpointRebel extends InstanceBase {
 			out[id] = {
 				name: def.name,
 				description: def.description,
-				options: [...addTooltips('action', id, def.options), this.targetOption(), this.delayOption()],
+				options: this.single()
+					? addTooltips('action', id, def.options)
+					: [...addTooltips('action', id, def.options), this.targetOption(), this.delayOption()],
 				callback: async (action, context) => this.runAction(id, action, context),
 			}
 		}
-		return { ...out, ...this.rebelActions() }
+		const rebel = this.rebelActions()
+		if (this.single()) {
+			delete rebel.syncMachines
+			delete rebel.openFromMachine
+		}
+		return { ...out, ...rebel }
 	}
 
 	/** Run one of the original actions on every machine the Target gives, at its delay */
@@ -431,7 +446,7 @@ class OscpointRebel extends InstanceBase {
 		const plan = firingPlan(
 			this.config,
 			(s) => this.isConnected(s),
-			targetValue ?? action.options.target ?? 'legacy',
+			targetValue ?? (this.single() ? 'm1' : action.options.target ?? 'legacy'),
 			action.options.delay ?? 'own',
 			(level, msg) => this.log(level, `${id}: ${msg}`),
 		)
@@ -461,12 +476,14 @@ class OscpointRebel extends InstanceBase {
 				type: def.type,
 				name: def.name,
 				description: def.description,
-				options: [
-					...addTooltips('feedback', id, def.options),
-					this.targetOption('Which machine this shows: the top connected machine of a group, or one machine. Default: the default group.'),
-				],
+				options: this.single()
+					? addTooltips('feedback', id, def.options)
+					: [
+							...addTooltips('feedback', id, def.options),
+							this.targetOption('Which machine this shows: the top connected machine of a group, or one machine. Default: the default group.'),
+						],
 				callback: async (fb, context) => {
-					const slot = followSlot(this.config, (s) => this.isConnected(s), fb.options.target ?? 'legacy')
+					const slot = this.single() ? 1 : followSlot(this.config, (s) => this.isConnected(s), fb.options.target ?? 'legacy')
 					const own = this.machines.get(slot)?.compiled?.feedbacks[id]
 					if (!own) return def.type === 'boolean' ? false : {}
 					return own.callback(fb, context)
@@ -477,7 +494,9 @@ class OscpointRebel extends InstanceBase {
 			if (def.showInvert !== undefined) feedback.showInvert = def.showInvert
 			out[id] = feedback
 		}
-		return { ...out, ...this.rebelFeedbacks() }
+		const rebel = this.rebelFeedbacks()
+		if (this.single()) delete rebel.syncOutOfStep
+		return { ...out, ...rebel }
 	}
 
 	defineVariables() {
@@ -566,11 +585,11 @@ class OscpointRebel extends InstanceBase {
 					},
 					{
 						type: 'checkbox',
-						label: 'Use OSCPoint Helper to jump straight to the build (no flash-through)',
+						label: 'Use OSCPoint Droid to jump straight to the build (no flash-through)',
 						id: 'useHelper',
 						default: false,
 						tooltip:
-							"Off (default): steps through the builds with Next/Previous. On: where a machine's OSCPoint Helper is responding, " +
+							"Off (default): steps through the builds with Next/Previous. On: where a machine's OSCPoint Droid is responding, " +
 							'jumps straight to the slide and build.',
 					},
 					{
@@ -758,6 +777,14 @@ class OscpointRebel extends InstanceBase {
 	}
 }
 
+/** Did filling in the config change anything that was stored? */
+function configChanged(stored, filled) {
+	for (const [k, v] of Object.entries(filled ?? {})) {
+		if (JSON.stringify(stored?.[k]) !== JSON.stringify(v)) return true
+	}
+	return false
+}
+
 /** Every option's default for every action and feedback (for upgrades and presets) */
 function allOptionDefaults() {
 	const quiet = new Proxy({}, { get: () => () => undefined })
@@ -772,3 +799,4 @@ function allOptionDefaults() {
 module.exports = OscpointRebel
 module.exports.UpgradeScripts = UpgradeScripts
 module.exports.allOptionDefaults = allOptionDefaults
+module.exports.configChanged = configChanged
