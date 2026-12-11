@@ -82,6 +82,35 @@ function fillPreset(preset, actions, feedbacks) {
 	return out
 }
 
+/** Actions that only work through OSCPoint Droid */
+const DroidActionIds = new Set(['helperCustomShowStart', 'helperCustomShowRefresh', 'helperGotoBuild', 'helperNotesScroll', 'helperNotesFont', 'helperOverlay'])
+
+/** Every Droid button goes red and says which machines have no Droid responding */
+function addDroidLooks(presets, single) {
+	for (const [id, preset] of Object.entries(presets)) {
+		const ids = (preset.steps ?? []).flatMap((step) => Object.values(step).flatMap((v) => (Array.isArray(v) ? v : Array.isArray(v?.actions) ? v.actions : [])))
+		if (!ids.some((a) => DroidActionIds.has(a.actionId))) continue
+		const label = String(preset.style?.text ?? preset.name).replace(/\n/g, ' ')
+		// a new object: the original presets are shared between connections
+		presets[id] = {
+			...preset,
+			feedbacks: [
+			...(preset.feedbacks ?? []),
+			{
+				feedbackId: 'droidMissing',
+				options: {},
+				style: {
+					bgcolor: combineRgb(200, 0, 0),
+					color: combineRgb(255, 255, 255),
+					size: 'auto',
+					text: single ? `${label}\nNo Droid` : `${label}\nNo Droid:\n$(OSCPoint:droid_missing)`,
+				},
+			},
+			],
+		}
+	}
+}
+
 function usesMissing(preset, actions, feedbacks) {
 	for (const step of preset.steps ?? []) {
 		for (const v of Object.values(step)) {
@@ -115,6 +144,7 @@ function buildPresets(self, actions, feedbacks) {
 			},
 		],
 	})
+	addDroidLooks(presets, machineCount(self.config) === 1)
 	const filled = {}
 	for (const [id, p] of Object.entries(presets)) {
 		// leave out presets using actions or feedbacks this connection doesn't have (sync, with one machine)

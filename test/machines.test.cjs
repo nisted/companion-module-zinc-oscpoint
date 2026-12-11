@@ -204,13 +204,17 @@ test('Helper actions go to each Target machine on its own Helper port; feedbacks
 		// machine 2 has its own remote port: give it the real one, and a Helper port
 		await r.configUpdated({ ...r.config, m2_own: true, m2_remote_port: p.remote, m2_helper_port: p.helper, m2_heartbeat: 2 })
 		assert.ok(await until(() => r.isConnected(1) && r.isConnected(2)))
+		// pretend machine 2's Droid has answered its ping
+		const m2 = r.machines.get(2)
+		m2.listener.helperLastSeen = Date.now()
+		m2.helperOnline = true
 		r.sentOsc.length = 0
 		await r.actions.helperGotoBuild.callback({ options: { slide: '3', build: '2', target: 'all', delay: '0' } }, {})
 		const helper = r.sentOsc.filter((s) => s.path === '/oscpoint/helper/goto/slidebuild')
 		assert.equal(helper.length, 1, 'machine 1 has the Helper off, so only machine 2 gets it')
 		assert.equal(helper[0].host, '127.0.0.3')
 		assert.equal(helper[0].port, p.helper)
-		assert.ok(r.logs.some(([l, m]) => l === 'warn' && /ZOSCP1 Main: Droid action/.test(m)), 'machine 1 logs why')
+		assert.ok(r.logs.some(([l, m]) => l === 'info' && /ZOSCP1 Main: .* skipped, its OSCPoint Droid/.test(m)), 'machine 1 logs why')
 		// a feedback follows its Target
 		t.pp2.state = 'edit'
 		t.pp2.feedback()

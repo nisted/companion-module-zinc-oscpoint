@@ -4,7 +4,7 @@
 	"name": "OSCPoint",
 	"shortname": "OSCPoint",
 	"description": "OSCPoint Rebel: several PowerPoint machines (main, backup...) running OSCPoint in one connection, with sync and OSCPoint Droid.",
-	"version": "3.0.0-rebel.2",
+	"version": "3.0.0-rebel.3",
 	"license": "MIT",
 	"type": "connection",
 	"repository": "git+https://github.com/bitfocus/companion-module-zinc-oscpoint.git",

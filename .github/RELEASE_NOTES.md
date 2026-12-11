@@ -1,13 +1,9 @@
 OSCPoint Rebel: the Zinc OSCPoint module, plus the Rebel additions. Pre-release, not yet tried on real PowerPoint machines.
 
-New in 3.0.0-rebel.2
+New in 3.0.0-rebel.3
 
-- **Fixed: Save greyed out on an upgraded connection.** Settings the module fills in (group, machine names, delays) are now saved straight back, on start and on every save.
-- **This Companion computer's IPs** are shown on the connection page, ready to type into each machine's OSCPoint ribbon.
-- **Found on the network**: PowerPoint machines running OSCPoint Droid 0.2.0 or later show up in a list on machines 1 to 8. Pick one, no typing.
-- **IP fields**: pick one of this computer's networks (first three numbers) and type the last number, or type the full IP.
-- **One machine?** Set the number of machines to 1 and only single-machine settings show; actions and feedbacks lose Target and Delay, and the sync actions and presets go.
-- **Each machine has its own section** on the connection page, with a heading bar.
-- **OSCPoint Helper is now OSCPoint Droid**, with a direct download link in the help: https://github.com/nisted/oscpoint-droid/releases/latest . Existing buttons and variables keep working.
-- **More info** links beside the trickier settings, and the whole help at the bottom of the connection page.
-- Removed a misleading remark about two machines sharing an IP.
+- **Network picked with tickboxes:** one tickbox per network this Companion computer is on, plus "Type the full IP". They work like radio buttons: ticking one hides the others; untick it to see them all again. (Companion has no radio-button field.) Your rebel.2 choices carry over.
+- **Droid buttons go red when the Droid isn't there:** while a machine in a Droid button's Target has no OSCPoint Droid responding, the button goes red and names the machines ("No Droid: Backup"). Presses skip those machines, with a line in the log. New feedback **Droid: not responding**, new variables `droid_missing` (and per group) and `zoscp1_droid` (per machine).
+- **More info lines** now say which section of the help to read (at the bottom of the connection page, or the ? button), instead of linking to GitHub. Companion can't link to a spot on its own page.
+
+In 3.0.0-rebel.2: Save fix for upgraded connections, this computer's IPs, found on the network (via OSCPoint Droid), single-machine layout, a section per machine, OSCPoint Helper renamed OSCPoint Droid (download: https://github.com/nisted/oscpoint-droid/releases/latest ), the whole help on the connection page.

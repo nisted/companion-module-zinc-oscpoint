@@ -219,12 +219,28 @@ test('IP fields: found on the network, network + last number, or the full IP', (
 	assert.equal(machineHost({ m1_found: '10.0.0.7:35553', m1_net: 'full', m1_host: '10.1.1.1' }, 1), '10.0.0.7', 'found wins')
 	assert.equal(machineHost({ m1_found: '10.0.0.7:35553', m1_host: '10.9.9.9', m1_host_set: true }, 1), '10.9.9.9', 'an IP set by an action wins')
 	assert.equal(machineSettings({ m2_net: '192.168.1.', m2_octet: '5' }, 2).remotehost, '192.168.1.5')
+	assert.equal(machineHost({ m1_net: 'none', m1_host: '10.1.1.1' }, 1), '', 'nothing ticked: no IP')
+	const { netKey } = require('../rebel/config.js')
 	const config = validateConfig({ machine_count: 9, m1_net: '172.31.99.' })
 	const fields = GetConfigFields(config)
-	const net = fields.find((f) => f.id === 'm1_net')
-	assert.ok(net.choices.some((c) => c.id === 'full'), 'Type the full IP is always there')
-	assert.ok(net.choices.some((c) => c.id === '172.31.99.' && /not on this computer/.test(c.label)), 'a saved network not here is kept')
-	for (const n of localNetworks()) assert.ok(net.choices.some((c) => c.id === n.prefix))
+	const ticks = fields.filter((f) => f.type === 'checkbox' && f.id.startsWith('m1_net_'))
+	assert.ok(ticks.some((f) => f.id === 'm1_net_full'), 'Type the full IP is always there')
+	assert.ok(ticks.some((f) => f.id === 'm1_net_172_31_99' && /not on this computer/.test(f.label)), 'a saved network not here is kept')
+	assert.equal(config.m1_net_172_31_99, true, 'the saved network is ticked')
+	for (const n of localNetworks()) assert.ok(ticks.some((f) => f.id === netKey(1, n.prefix)))
+	assert.ok(!fields.some((f) => f.type === 'dropdown' && f.id === 'm1_net'), 'no network dropdown')
+	// radio-like: each tickbox shows only while none of the others is ticked
+	for (const f of ticks) for (const o of ticks) if (o !== f) assert.ok(f.isVisibleExpression.includes(`!$(options:${o.id})`), `${f.id} hides when ${o.id} is ticked`)
+	// ticking one on the page picks it and clears the rest
+	const picked = validateConfig({ ...config, m1_net_172_31_99: true, m1_net_full: true })
+	assert.equal(picked.m1_net, 'full', 'the newly ticked one wins')
+	assert.equal(picked.m1_net_172_31_99, false)
+	const none = validateConfig({ ...picked, m1_net_full: false })
+	assert.equal(none.m1_net, 'none')
+	// an existing machine with an IP comes up as Type the full IP, ticked
+	const old = validateConfig({ machine_count: 1, m1_host: '10.0.0.5' })
+	assert.equal(old.m1_net_full, true)
+	assert.equal(machineHost(old, 1), '10.0.0.5')
 	assert.equal(fields.find((f) => f.id === 'm1_found').type, 'bonjour-device')
 	assert.equal(fields.find((f) => f.id === 'm9_found'), undefined, 'the found list is on machines 1 to 8')
 	const manifest = require('../companion/manifest.json')
@@ -232,22 +248,68 @@ test('IP fields: found on the network, network + last number, or the full IP', (
 	assert.ok(fields.find((f) => f.id === 'local-ips'), "this computer's IPs are shown")
 })
 
-test('connection page: More info links point at real help sections; the whole help is at the bottom', () => {
+test('connection page: More info lines name real help sections (no links); the whole help is at the bottom', () => {
 	const fs = require('node:fs')
 	const { render, helpFile, outFile } = require('../tools/sync-help.cjs')
-	const { helpAnchor } = require('../rebel/config.js')
 	const help = fs.readFileSync(helpFile, 'utf8')
 	assert.equal(fs.readFileSync(outFile, 'utf8'), render(help), 'rebel/help-text.js matches HELP.md (run node tools/sync-help.cjs)')
-	const anchors = new Set(help.split('\n').filter((l) => /^#+ /.test(l)).map((l) => helpAnchor(l.replace(/^#+ /, ''))))
+	const headings = new Set(help.split('\n').filter((l) => /^#+ /.test(l)).map((l) => l.replace(/^#+ /, '')))
 	const fields = GetConfigFields(validateConfig({ machine_count: 2 }))
 	const infos = fields.filter((f) => f.id.endsWith('_info'))
 	assert.ok(infos.length >= 4)
 	for (const f of infos) {
-		const m = /HELP\.md(#[^"]+)"/.exec(f.value)
-		assert.ok(m && anchors.has(m[1]), `${f.id} links to a real section (${m?.[1]})`)
+		assert.ok(!/<a |href/.test(f.value), `${f.id} has no link`)
+		const m = /see <b>(.+?)<\/b> in the help at the bottom of this page, or press <b>\?<\/b>/.exec(f.value)
+		assert.ok(m && headings.has(m[1]), `${f.id} names a real section (${m?.[1]})`)
 	}
 	assert.equal(fields[fields.length - 1].id, 'help_all')
 	assert.ok(fields[fields.length - 1].value.includes('OSCPoint Droid: the optional extra'))
 	assert.ok(help.includes('https://github.com/nisted/oscpoint-droid/releases/latest'), 'help links straight to the Droid download')
 	assert.ok(!/share an IP/.test(help + JSON.stringify(fields)), 'no shared-IP remark')
+})
+
+test('Droid buttons: red with the machines that have no Droid; presses skip them', async () => {
+	const r = await rebel({ machine_count: 2, m1_host: '127.0.0.9', m2_host: '127.0.0.8', helper_port: 35553, heartbeat: 0 })
+	try {
+	assert.ok(r.feedbacks.droidMissing, 'Droid: not responding feedback')
+	assert.ok(r.feedbacks.droidMissing.options.some((o) => o.id === 'target'))
+	for (const v of ['droid_missing', 'all_droid_missing', 'g1_droid_missing', 'zoscp1_droid']) assert.ok(r.varDefs[v], `variable ${v}`)
+	const { presets } = r.presets
+	const droidIds = ['helperCustomShow', 'helperGotoBuild', 'helperNotesUp', 'helperNotesRotary', 'helperFontRotary', 'helperOverlayToggle', 'helperOverlaySetup']
+	for (const id of droidIds) {
+		const fb = presets[id].feedbacks.find((f) => f.feedbackId === 'droidMissing')
+		assert.ok(fb, `${id} goes red without a Droid`)
+		assert.equal(fb.style.bgcolor, 0xc80000)
+		assert.match(fb.style.text, /No Droid:\n\$\(OSCPoint:droid_missing\)$/)
+		assert.equal(fb.options.target, 'default')
+	}
+	assert.ok(!presets.helperStatus.feedbacks.some((f) => f.feedbackId === 'droidMissing'), 'the status button keeps its own look')
+	// no Droid yet on either machine: both named, feedback on
+	assert.deepEqual(r.droidMissing('default'), [1, 2])
+	assert.equal(r.droidNames(r.droidMissing('default')), 'Main, Backup')
+	assert.equal(r.feedbacks.droidMissing.callback({ options: { target: 'default' } }), true)
+	// machine 1's Droid answers: only Backup is named
+	r.machines.get(1).helperOnline = true
+	r.droidChanged()
+	assert.deepEqual(r.droidMissing('default'), [2])
+	assert.equal(r.feedbacks.droidMissing.callback({ options: { target: 'm1' } }), false)
+	// a press skips the machine without a Droid
+	r.logs.length = 0
+	r.sentOsc = []
+	await r.runAction('helperOverlay', { options: { action: 'toggle', target: 'all', delay: '0' } }, {})
+	assert.ok(r.logs.some(([l, m]) => l === 'info' && /ZOSCP2 Backup: .* skipped, its OSCPoint Droid isn't responding/.test(m)))
+	assert.ok(!r.logs.some(([, m]) => /ZOSCP1 Main: .* skipped/.test(m)), 'machine 1 is not skipped')
+	} finally {
+		await r.destroy()
+	}
+	// one machine: no Target on the feedback, text says just No Droid
+	const r1 = await rebel({ machine_count: 1, m1_host: '127.0.0.9', helper_port: 35553, heartbeat: 0 })
+	try {
+	assert.deepEqual(r1.feedbacks.droidMissing.options, [])
+	const fb1 = r1.presets.presets.helperCustomShow.feedbacks.find((f) => f.feedbackId === 'droidMissing')
+	assert.match(fb1.style.text, /No Droid$/)
+	assert.equal(r1.feedbacks.droidMissing.callback({ options: {} }), true)
+	} finally {
+		await r1.destroy()
+	}
 })

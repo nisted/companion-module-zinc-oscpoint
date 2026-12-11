@@ -37,9 +37,11 @@ Every action and feedback has a **Target**:
 
 Three ways, top one wins:
 
-1. **PowerPoint machine (found on the network)**: machines running [OSCPoint Droid](#oscpoint-droid-the-optional-extra) announce themselves, and show up in this list. Pick one and you're done. Machines 1 to 8 have this list. **Manual** (the default) means use the fields below.
-2. **Network** plus **Last number of the IP**: the Network list shows the networks this Companion computer is on, as the first three numbers of the IP (for example `10.66.200.…`). Pick the one the PowerPoint machine is on and type its last number (21 for 10.66.200.21). A network saved earlier that this computer isn't on any more stays in the list, marked "not on this computer".
-3. **Type the full IP**: pick it from the Network list and type the whole address (or a host name) into **Remote IP**.
+1. **PowerPoint machine (found on the network)**: machines running OSCPoint Droid (see its section below) announce themselves, and show up in this list. Pick one and you're done. Machines 1 to 8 have this list. **Manual** (the default) means use the fields below.
+2. **Network** tickboxes plus **Last number of the IP**: there's a tickbox for each network this Companion computer is on, shown as the first three numbers of the IP (for example `10.66.200.…`). Tick the one the PowerPoint machine is on and type its last number (21 for 10.66.200.21). Ticking one hides the others, so only one can be picked; untick it to see them all again. A network saved earlier that this computer isn't on any more still shows, marked "not on this computer".
+3. **Type the full IP**: tick it and type the whole address (or a host name) into **Remote IP**.
+
+With nothing ticked (and nothing found on the network), the machine has no IP and isn't used.
 
 A machine set up before this version keeps its IP as "Type the full IP". The **This Companion computer** line near the top of the connection page shows this computer's own IPs: that's where each PowerPoint machine's OSCPoint ribbon should send its feedback.
 
@@ -137,12 +139,16 @@ Droid actions go to their **Target** machines like every other action. The custo
 
 **Feedback: Droid: OSCPoint Droid is responding**: green while the Target machine's Droid is online.
 
+**When a Droid isn't responding:** the module knows, per machine (the ping above). A Droid button whose Target includes a set-up machine with no Droid responding goes **red**, and its text says which: for example "Custom show / No Droid: / Backup". With one machine it just says "No Droid". It goes back to normal once every machine in its Target has its Droid. Pressing it still works on the machines whose Droid is responding; the others are skipped, with a line in the log. The Droid presets have this built in; add **Feedback: Droid: not responding** (with a Target) to give your own buttons the same look, and use `$(OSCPoint:droid_missing)` in the text.
+
 | Variable | What's in it |
 | --- | --- |
 | `helperStatus` | Droid status: offline / no-powerpoint / powerpoint / slideshow, or "not used" when its port is 0. (The variable names haven't changed, so existing buttons keep working.) |
 | `helperVersion` | Droid version. |
 | `customShows` | JSON list of the custom slide show names. |
 | `customShowCount` | Number of custom slide shows in the active presentation. |
+| `droid_missing` | Machines of the default group with no Droid responding, by name (blank when they all have one). Also `all_droid_missing` and `g1_droid_missing` per group. |
+| `zoscp1_droid` | yes / no / not used (Droid port 0) / not set up, for each machine. |
 
 ### Changing the connection from a button, a trigger or a variable
 
@@ -174,7 +180,7 @@ Every variable the module had before is still there, following the top connected
 
 - **Machines**: the machine the main variables follow; for each machine, a status button (red when offline, green when connected, brighter green when it's the top machine of the default group) and its slide and build.
 - **Main / backup sync**: Sync now (red while ZOSCP2 is out of step with ZOSCP1), ZOSCP1 vs ZOSCP2, Open the top machine's presentation on the others, Open then sync.
-- **OSCPoint Droid**, **Basics**, **Media control**, **File management**: as before, going to the default group.
+- **OSCPoint Droid** (red with "No Droid" and the machines' names while a Droid isn't responding), **Basics**, **Media control**, **File management**: as before, going to the default group.
 
 The presets use `$(OSCPoint:...)`; Companion swaps in your connection's label.
 

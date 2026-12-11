@@ -41,15 +41,58 @@ function helpAnchor(heading) {
 	)
 }
 
-/** A small "More info" line linking to a help section */
+/**
+ * A small "More info" line naming a help section. Companion opens every link on the connection page in a new tab
+ * and has no address for a module's help, so this points at the help at the bottom of the page instead of linking.
+ */
 function moreInfo(id, heading, width = 12) {
 	return {
 		type: 'static-text',
 		id: `${id}_info`,
 		label: '',
 		width,
-		value: `<a href="${HelpUrl}${helpAnchor(heading)}" target="_blank">More info →</a>`,
+		value: `<i>More info: see <b>${heading}</b> in the help at the bottom of this page, or press <b>?</b> at the top of this panel.</i>`,
 	}
+}
+
+/** The tickbox id for one network choice of a machine: m1_net_10_66_200, m1_net_full */
+function netKey(slot, choice) {
+	return `m${slot}_net_${choice === 'full' ? 'full' : choice.replace(/\.$/, '').replace(/\./g, '_')}`
+}
+
+/** The network choices shown for a machine: this computer's networks, a saved one not here, and Type the full IP */
+function netOptions(config, slot, nets = localNetworks()) {
+	const list = nets.map((n) => ({ id: n.prefix, label: `${n.prefix}…`, here: n }))
+	const saved = config?.[`m${slot}_net`]
+	if (saved && saved !== 'full' && saved !== 'none' && !list.some((c) => c.id === saved)) {
+		list.push({ id: saved, label: `${saved}… (not on this computer)`, here: null })
+	}
+	list.push({ id: 'full', label: 'Type the full IP', here: null })
+	return list
+}
+
+/**
+ * Keep a machine's network tickboxes and its stored network in step. The tickboxes win when the page has them
+ * (only one can be ticked; if a newly ticked one sits beside the old one, the new one wins).
+ */
+function syncNetTicks(config, slot) {
+	const key = `m${slot}_net`
+	const all = Object.keys(config).filter((k) => k.startsWith(`${key}_`) && typeof config[k] === 'boolean')
+	if (all.length === 0) {
+		for (const o of netOptions(config, slot)) config[netKey(slot, o.id)] = o.id === config[key]
+		return
+	}
+	const ticked = all.filter((k) => config[k] === true)
+	let pick = null
+	if (ticked.length > 0) {
+		const old = config[key] ? netKey(slot, config[key]) : ''
+		const chosen = ticked.find((k) => k !== old) ?? ticked[0]
+		pick = chosen === `${key}_full` ? 'full' : chosen.slice(key.length + 1).replace(/_/g, '.') + '.'
+	}
+	config[key] = pick ?? 'none'
+	for (const k of all) config[k] = false
+	if (pick) config[netKey(slot, pick)] = true
+	for (const o of netOptions(config, slot)) if (config[netKey(slot, o.id)] === undefined) config[netKey(slot, o.id)] = false
 }
 
 /**
@@ -88,6 +131,7 @@ function machineHost(config, slot) {
 		return sep > 0 ? text.slice(0, sep) : text
 	}
 	const net = String(config?.[`m${slot}_net`] ?? 'full')
+	if (net === 'none') return ''
 	if (net !== 'full' && /^\d{1,3}\.\d{1,3}\.\d{1,3}\.$/.test(net)) {
 		const last = String(config?.[`m${slot}_octet`] ?? '').trim()
 		return /^\d{1,3}$/.test(last) && Number(last) <= 255 ? net + last : ''
@@ -481,6 +525,44 @@ function hostFields(config, field) {
 	return [input, { ...locked, isVisibleExpression: by }, { ...back, isVisibleExpression: by }, set]
 }
 
+/**
+ * A row of tickboxes, one per network choice, that work like radio buttons: ticking one hides the others
+ * (Companion has no radio-button field). Unticking it brings them all back.
+ */
+function netTickboxes(config, slot, nets, manual) {
+	const options = netOptions(config, slot, nets)
+	const ids = options.map((o) => netKey(slot, o.id))
+	const fields = [
+		{
+			type: 'static-text',
+			id: `m${slot}_net_head`,
+			width: 12,
+			label: 'Network',
+			value: "Tick the network the PowerPoint machine is on (this computer's networks, first three numbers of the IP), then type its last number. Or tick Type the full IP.",
+			isVisibleExpression: manual,
+		},
+	]
+	options.forEach((o, i) => {
+		const others = ids.filter((_, j) => j !== i).map((id) => `!$(options:${id})`)
+		const alone = others.length ? others.join(' && ') : 'true'
+		fields.push({
+			type: 'checkbox',
+			id: ids[i],
+			label: o.label,
+			width: 3,
+			default: false,
+			isVisibleExpression: manual === undefined ? alone : `(${manual}) && ${alone}`,
+			tooltip:
+				o.id === 'full'
+					? 'Tick to type the whole IP address (or host name) of the PowerPoint machine. Ticking it hides the other choices; untick to see them again. Default: off.'
+					: o.here
+						? `Tick if the PowerPoint machine is on ${o.id}… (this computer is ${o.here.address} on ${o.here.name}), then type the last number. Ticking it hides the other choices; untick to see them again. Default: off.`
+						: "A network saved earlier that this computer isn't on. Untick it to pick another. Default: off.",
+		})
+	})
+	return fields
+}
+
 /** The connection page */
 function GetConfigFields(config) {
 	const mCount = machineCount(config)
@@ -669,16 +751,6 @@ function GetConfigFields(config) {
 		)
 	}
 
-	const netChoices = (slot) => {
-		const list = nets.map((n) => ({ id: n.prefix, label: `${n.prefix}… (${n.name}; this computer is ${n.address})` }))
-		const saved = config?.[`m${slot}_net`]
-		if (saved && saved !== 'full' && !list.some((c) => c.id === saved)) {
-			list.push({ id: saved, label: `${saved}… (not on this computer)` })
-		}
-		list.push({ id: 'full', label: 'Type the full IP' })
-		return list
-	}
-
 	for (let slot = 1; slot <= mCount; slot++) {
 		const p = (k) => `m${slot}_${k}`
 		const fixed = fixedName(slot)
@@ -686,6 +758,8 @@ function GetConfigFields(config) {
 		const byAction = `$(options:${p('host_set')})`
 		const manual = discover ? `!$(options:${p('found')}) && !${byAction}` : `!${byAction}`
 		const and = (a, b) => (a === undefined ? b : `(${a}) && ${b}`)
+		const prefixes = netOptions(config, slot, nets).filter((o) => o.id !== 'full')
+		const prefixTicked = prefixes.length ? prefixes.map((o) => `$(options:${netKey(slot, o.id)})`).join(' || ') : 'false'
 		fields.push({
 			type: 'static-text',
 			id: p('head'),
@@ -727,26 +801,14 @@ function GetConfigFields(config) {
 			})
 		}
 		fields.push(
-			{
-				type: 'dropdown',
-				id: p('net'),
-				label: 'Network',
-				width: 6,
-				default: nets[0]?.prefix ?? 'full',
-				isVisibleExpression: manual,
-				choices: netChoices(slot),
-				tooltip:
-					"This Companion computer's networks, as the first three numbers of the IP: pick the one the PowerPoint machine is on, " +
-					'then type its last number. Or "Type the full IP". The list follows the computer Companion is running on. ' +
-					`Default: ${nets[0] ? nets[0].prefix + '…' : 'Type the full IP'}.`,
-			},
+			...netTickboxes(config, slot, nets, manual),
 			{
 				type: 'textinput',
 				id: p('octet'),
 				label: 'Last number of the IP',
 				width: 6,
 				default: '',
-				isVisibleExpression: and(manual, `$(options:${p('net')}) != 'full'`),
+				isVisibleExpression: and(manual, `(${prefixTicked})`),
 				tooltip: 'The last number of the PowerPoint machine\'s IP, 0 to 255 (e.g. 21 for 10.66.200.21). Blank (default): this machine is not used.',
 			},
 			...hostFields(config, {
@@ -755,7 +817,7 @@ function GetConfigFields(config) {
 				label: 'Remote IP',
 				width: 6,
 				default: '',
-				isVisibleExpression: and(manual, `$(options:${p('net')}) == 'full'`),
+				isVisibleExpression: and(manual, `$(options:${netKey(slot, 'full')})`),
 				tooltip:
 					'The full IP address (or host name) of this PowerPoint machine, running OSCPoint and, if used, OSCPoint Droid. ' +
 					'Blank (default): this machine is not used.',
@@ -893,6 +955,7 @@ function validateConfig(config) {
 			const first = localNetworks()[0]?.prefix
 			config[p('net')] = config[p('host')] !== '' || !first ? 'full' : first
 		}
+		syncNetTicks(config, slot)
 		if (config[p('octet')] === undefined) config[p('octet')] = ''
 		if (config[p('delay')] === undefined || config[p('delay')] === null || String(config[p('delay')]).trim() === '') config[p('delay')] = '0'
 		if (config[p('own_port')] === undefined) config[p('own_port')] = false
@@ -948,6 +1011,9 @@ function moveConfigToMachine1(config) {
 }
 
 module.exports = {
+	netKey,
+	netOptions,
+	syncNetTicks,
 	DiscoverySlots,
 	DroidDownload,
 	HelpUrl,

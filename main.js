@@ -221,7 +221,10 @@ class OscpointRebel extends InstanceBase {
 	machineHost() {
 		return {
 			machineVars: (m, values) => this.machineVars(m, values),
-			machineFeedbacks: (m, ids) => this.queueChecks(ids),
+			machineFeedbacks: (m, ids) => {
+				if (ids.includes('helperOnline')) this.droidChanged()
+				this.queueChecks(ids)
+			},
 			machineStatus: (m) => this.machineStatusChanged(m),
 			machineLog: (m, level, message) => this.log(level, `${machineLabel(this.config, m.slot)}: ${message}`),
 			machineListsChanged: (m) => {
@@ -281,7 +284,44 @@ class OscpointRebel extends InstanceBase {
 		if (changed) this.redefineSoon()
 	}
 
+	/** Is this machine's OSCPoint Droid responding? */
+	hasDroid(slot) {
+		const m = this.machines.get(slot)
+		return !!(m && m.running && m.helperOnline)
+	}
+
+	/** Machines of a Target that are set up but have no OSCPoint Droid responding */
+	droidMissing(targetValue) {
+		const t = this.single() ? { slots: [1] } : resolveTarget(this.config, targetValue ?? 'default')
+		if (!t) return []
+		return t.slots.filter((slot) => this.machines.get(slot)?.running && !this.hasDroid(slot))
+	}
+
+	droidNames(slots) {
+		return slots.map((slot) => friendlyName(this.config, slot)).join(', ')
+	}
+
+	/** A Droid came or went: its variables and the red "No Droid" looks */
+	droidChanged() {
+		this.publishDroid()
+		this.queueChecks(['droidMissing'])
+	}
+
+	publishDroid() {
+		this.pendingVars.droid_missing = this.droidNames(this.droidMissing('default'))
+		this.pendingVars.all_droid_missing = this.droidNames(this.droidMissing('all'))
+		for (let g = 1; g <= groupCount(this.config); g++) this.pendingVars[`g${g}_droid_missing`] = this.droidNames(this.droidMissing(`g${g}`))
+		for (const slot of this.machineSlots()) {
+			const m = this.machines.get(slot)
+			const p = fixedName(slot).toLowerCase()
+			const port = Number(m?.config?.helperPort ?? 0)
+			this.pendingVars[`${p}_droid`] = !m || !m.running ? 'not set up' : !(port > 0) ? 'not used' : this.hasDroid(slot) ? 'yes' : 'no'
+		}
+		this.flushVarsSoon()
+	}
+
 	publishMachineStatus() {
+		this.publishDroid()
 		const tops = groupTops(this.config, (s) => this.isConnected(s))
 		const topOf = new Map()
 		for (const [g, slot] of Object.entries(tops)) {
@@ -450,10 +490,15 @@ class OscpointRebel extends InstanceBase {
 			action.options.delay ?? 'own',
 			(level, msg) => this.log(level, `${id}: ${msg}`),
 		)
+		const needsDroid = DroidActions.has(id)
 		const run = async (slot) => {
 			const m = this.machines.get(slot)
 			const def = m?.compiled?.actions[id]
 			if (!def) return
+			if (needsDroid && !this.hasDroid(slot)) {
+				this.log('info', `${machineLabel(this.config, slot)}: ${def.name} skipped, its OSCPoint Droid isn't responding`)
+				return
+			}
 			try {
 				await def.callback({ ...action, actionId: id }, context)
 			} catch (e) {
@@ -507,9 +552,12 @@ class OscpointRebel extends InstanceBase {
 		defs.follow_name = { name: 'Name of the machine the main variables follow' }
 		defs.all_top = { name: 'Group All: fixed name of its top connected machine' }
 		defs.all_top_name = { name: 'Group All: name of its top connected machine' }
+		defs.droid_missing = { name: 'Machines of the default group with no OSCPoint Droid responding (names, blank when all have one)' }
+		defs.all_droid_missing = { name: 'Machines with no OSCPoint Droid responding (names, blank when all have one)' }
 		for (let g = 1; g <= groupCount(this.config); g++) {
 			defs[`g${g}_top`] = { name: `Group ${groupName(this.config, g)}: fixed name of its top connected machine` }
 			defs[`g${g}_top_name`] = { name: `Group ${groupName(this.config, g)}: name of its top connected machine` }
+			defs[`g${g}_droid_missing`] = { name: `Group ${groupName(this.config, g)}: machines with no OSCPoint Droid responding` }
 		}
 		for (const slot of this.machineSlots()) {
 			const p = fixedName(slot).toLowerCase()
@@ -517,6 +565,7 @@ class OscpointRebel extends InstanceBase {
 			defs[`${p}_status`] = { name: `${label}: status (Not set up / Offline / Connected / Top of ...)` }
 			defs[`${p}_name`] = { name: `${label}: name` }
 			defs[`${p}_host`] = { name: `${label}: Remote IP` }
+			defs[`${p}_droid`] = { name: `${label}: OSCPoint Droid responding (yes / no / not used / not set up)` }
 			for (const [id, d] of Object.entries(machineDefs)) defs[`${p}_${id}`] = { name: `${label}: ${d.name}` }
 		}
 		this.setVariableDefinitions(defs)
@@ -690,6 +739,22 @@ class OscpointRebel extends InstanceBase {
 
 	rebelFeedbacks() {
 		return {
+			droidMissing: {
+				type: 'boolean',
+				name: 'Droid: not responding',
+				description:
+					'On while a machine of the Target is set up but its OSCPoint Droid is not responding. The Droid presets use it to go red ' +
+					'and list the machines (variable droid_missing).',
+				options: this.single()
+					? []
+					: [
+							this.targetOption(
+								'The machines to check: on if any of them has no OSCPoint Droid responding. Default: the default group.',
+							),
+						],
+				defaultStyle: { bgcolor: combineRgb(200, 0, 0), color: combineRgb(255, 255, 255) },
+				callback: (fb) => this.droidMissing(this.single() ? 'm1' : (fb.options.target ?? 'default')).length > 0,
+			},
 			machineStatus: {
 				type: 'boolean',
 				name: 'Machine status',
@@ -776,6 +841,9 @@ class OscpointRebel extends InstanceBase {
 		}
 	}
 }
+
+/** Actions that only work through OSCPoint Droid */
+const DroidActions = new Set(['helperCustomShowStart', 'helperCustomShowRefresh', 'helperGotoBuild', 'helperNotesScroll', 'helperNotesFont', 'helperOverlay'])
 
 /** Did filling in the config change anything that was stored? */
 function configChanged(stored, filled) {
