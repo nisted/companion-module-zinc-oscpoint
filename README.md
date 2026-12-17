@@ -8,7 +8,7 @@ See also [HELP.md](./companion/HELP.md) and [LICENSE](./LICENSE).
 
 A Rebel version of the Zinc OSCPoint module, one of [the Rebels](https://github.com/nisted/companion-modules):
 
-- several PowerPoint machines (main, backup...) in one connection, with groups, per-machine delays and step-up when the top machine goes quiet
+- several PowerPoint machines (main, backup...) in one connection, with per-machine delays and step-up when the top machine goes quiet
 - real connection status, main/backup sync inside the connection, and [OSCPoint Droid](https://github.com/nisted/oscpoint-droid/releases/latest) (custom shows, go to build, notes scroll and size, VT timer, found on the network)
 - Set connection settings with Change back, tooltips on every field, existing buttons carried over
 
