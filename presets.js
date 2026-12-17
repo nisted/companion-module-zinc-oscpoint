@@ -46,7 +46,7 @@ module.exports = function () {
 				type: 'simple',
 				name: 'Keep the machines in step',
 				description:
-					'Main and backup in one connection. "Sync" brings the default group\'s other machines to the top machine\'s slide and build. To keep them following, add a trigger on "variable changed" for $(OSCPoint:currentSlide), $(OSCPoint:buildPosition) and $(OSCPoint:state) with the action "Sync: bring machines into step".',
+					'Main and backup in one connection. "Sync" brings the other machines to the top machine\'s slide and build. To keep them following, add a trigger on "variable changed" for $(OSCPoint:currentSlide), $(OSCPoint:buildPosition) and $(OSCPoint:state) with the action "Sync: bring machines into step".',
 				presets: ['syncNow', 'syncStatus', 'openOnBackups', 'openAndSync'],
 			},
 		],

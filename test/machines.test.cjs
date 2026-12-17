@@ -58,12 +58,12 @@ test('two machines on one shared feedback port: told apart by IP, status and var
 		assert.match(r.status.m, /All 2 machines connected/)
 		assert.equal(r.vars.zoscp1_name, 'Main')
 		assert.equal(r.vars.zoscp2_name, 'Backup')
-		assert.equal(r.vars.zoscp1_status, 'Top of All, Show')
+		assert.equal(r.vars.zoscp1_status, 'Top')
 		assert.equal(r.vars.zoscp2_status, 'Connected')
 		assert.equal(r.vars.zoscp3_status, 'Not set up')
 		assert.equal(r.vars.follow, 'ZOSCP1')
 		assert.equal(r.vars.currentSlide, 1, 'main variables follow machine 1')
-		assert.ok(r.varDefs.zoscp2_currentSlide && r.varDefs.currentSlide && r.varDefs.g1_top)
+		assert.ok(r.varDefs.zoscp2_currentSlide && r.varDefs.currentSlide && r.varDefs.all_top && !r.varDefs.g1_top)
 	} finally {
 		await done(t)
 	}
@@ -104,7 +104,7 @@ test('step-up: when the top machine goes quiet the backup takes over with no del
 		pp1.silent = true
 		assert.ok(await until(() => !r.isConnected(1), 6000), 'main shows offline after the timeout')
 		assert.ok(await until(() => r.vars.follow === 'ZOSCP2'), 'main variables follow the backup')
-		assert.equal(r.vars.zoscp2_status, 'Top of All, Show')
+		assert.equal(r.vars.zoscp2_status, 'Top')
 		assert.equal(r.status.s, 'unknown_warning')
 		await r.actions.next.callback({ options: { target: 'default', delay: 'own' } }, {})
 		assert.ok(await until(() => pp2.got('/oscpoint/next').length === 1, 100), 'backup fires straight away')
@@ -178,7 +178,7 @@ test('Set connection settings: per machine, rejects bad values, Change back rest
 		await act.callback({ options: { which: 'm2', m2_name: 'Spare', m2_delay: '-5' } })
 		assert.equal(r.config.m2_name, 'Spare')
 		assert.equal(r.config.m2_delay, '150', 'negative delay rejected')
-		assert.ok(r.logs.some(([l, m]) => l === 'warn' && /Delay time/.test(m)))
+		assert.ok(r.logs.some(([l, m]) => l === 'warn' && /Delay/.test(m)))
 		await act.callback({ options: { which: 'connection', remote_port: '99999', heartbeat: '5' } })
 		assert.equal(r.config.heartbeat, 5)
 		assert.notEqual(r.config.remote_port, 99999)
@@ -202,7 +202,7 @@ test('Helper actions go to each Target machine on its own Helper port; feedbacks
 	try {
 		const { r, p } = t
 		// machine 2 has its own remote port: give it the real one, and a Helper port
-		await r.configUpdated({ ...r.config, m2_own: true, m2_remote_port: p.remote, m2_helper_port: p.helper, m2_heartbeat: 2 })
+		await r.configUpdated({ ...r.config, m2_own: true, m2_listen_port: r.config.listen_port, m2_remote_port: p.remote, m2_helper_port: p.helper, m2_heartbeat: 2 })
 		assert.ok(await until(() => r.isConnected(1) && r.isConnected(2)))
 		// pretend machine 2's Droid has answered its ping
 		const m2 = r.machines.get(2)
@@ -221,8 +221,8 @@ test('Helper actions go to each Target machine on its own Helper port; feedbacks
 		assert.ok(await until(() => r.vars.zoscp2_state === 'edit' && r.vars.zoscp1_state === 'running'))
 		assert.equal(await r.feedbacks.showState.callback({ options: { state: 'edit', target: 'm2' } }, {}), true)
 		assert.equal(await r.feedbacks.showState.callback({ options: { state: 'edit', target: 'default' } }, {}), false)
-		assert.equal(await r.feedbacks.machineStatus.callback({ options: { machine: 'm2', state: 'top', group: 'default' } }), false)
-		assert.equal(await r.feedbacks.machineStatus.callback({ options: { machine: 'm1', state: 'top', group: 'g1' } }), true)
+		assert.equal(await r.feedbacks.machineStatus.callback({ options: { machine: 'm2', state: 'top' } }), false)
+		assert.equal(await r.feedbacks.machineStatus.callback({ options: { machine: 'm1', state: 'top' } }), true)
 	} finally {
 		await done(t)
 	}

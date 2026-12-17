@@ -66,6 +66,10 @@ class OscpointRebel extends InstanceBase {
 		this.updateSockets()
 		this.defineAll()
 		this.updateOverallStatus()
+		// host names are looked up again every 30 s (a name may only resolve later, or move)
+		this.lookupTimer = setInterval(() => {
+			for (const m of this.machines.values()) if (m.running) this.resolveHost(m)
+		}, 30000)
 	}
 
 	async configUpdated(config) {
@@ -86,6 +90,7 @@ class OscpointRebel extends InstanceBase {
 			}
 		}
 		this.sockets.clear()
+		clearInterval(this.lookupTimer)
 		clearTimeout(this.varTimer)
 		clearTimeout(this.checkTimer)
 		clearTimeout(this.redefineTimer)
@@ -138,15 +143,26 @@ class OscpointRebel extends InstanceBase {
 		return m
 	}
 
-	/** Look up a host name once, so feedback from that machine's IP can be matched to it */
+	/**
+	 * Look up a host name, so feedback from that machine's IP can be matched to it. Done on start and again
+	 * every 30 seconds (see init), in case the name only resolves later or its address changes.
+	 */
 	resolveHost(m) {
 		const host = m.config.remotehost
-		m.resolvedIp = undefined
-		if (!host || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return
+		if (!host || /^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+			m.resolvedIp = undefined
+			return
+		}
 		dns.lookup(host, { family: 4 }, (err, address) => {
 			if (this.machines.get(m.slot) !== m) return
-			if (err) this.log('warn', `${machineLabel(this.config, m.slot)}: couldn't look up "${host}": ${err.message}`)
-			else m.resolvedIp = address
+			if (err) {
+				if (!m.lookupFailed) this.log('warn', `${machineLabel(this.config, m.slot)}: couldn't look up "${host}": ${err.message}`)
+				m.lookupFailed = true
+				return
+			}
+			if (m.lookupFailed || m.resolvedIp !== address) this.log('info', `${machineLabel(this.config, m.slot)}: "${host}" is ${address}`)
+			m.lookupFailed = false
+			m.resolvedIp = address
 		})
 	}
 
@@ -268,7 +284,7 @@ class OscpointRebel extends InstanceBase {
 		this.flushVarsSoon()
 	}
 
-	/** The main (unprefixed) variables follow the top connected machine of the default group */
+	/** The main (unprefixed) variables follow the top connected machine */
 	refollow(force) {
 		const slot = followSlot(this.config, (s) => this.isConnected(s), 'default')
 		if (slot === this.followed && !force) return
@@ -342,7 +358,7 @@ class OscpointRebel extends InstanceBase {
 			let status
 			if (!m || !m.running) status = 'Not set up'
 			else if (!m.isConnected) status = 'Offline'
-			else if (topOf.has(slot)) status = `Top of ${topOf.get(slot).join(', ')}`
+			else if (topOf.has(slot)) status = 'Top'
 			else status = 'Connected'
 			this.pendingVars[`${p}_status`] = status
 			this.pendingVars[`${p}_name`] = friendlyName(this.config, slot)
@@ -424,7 +440,7 @@ class OscpointRebel extends InstanceBase {
 		this.queueChecks([])
 	}
 
-	/** One PowerPoint machine: no groups, targets or delays */
+	/** One PowerPoint machine: no targets or delays */
 	single() {
 		return machineCount(this.config) === 1
 	}
@@ -438,10 +454,9 @@ class OscpointRebel extends InstanceBase {
 			choices: targetChoices(this.config),
 			tooltip:
 				tooltip ??
-				'Which PowerPoint machine(s) this goes to. Default group (default): the group picked on the connection page. A group: its ' +
-					'top connected machine fires straight away, the others after their delay; if the top one is offline the next connected ' +
-					"one steps up. A machine: that machine only. As an expression it can also be a group name, a machine's own name, its " +
-					'fixed name (ZOSCP2) or a slot number.',
+				'Which PowerPoint machine(s) this goes to. All machines (default): the top connected machine (first in machine order) ' +
+					'fires straight away, the others after their delay; if the top one is offline the next connected one steps up. A machine: ' +
+					"that machine only. As an expression: All, a machine's own name, its fixed name (ZOSCP2) or its number in the order.",
 		}
 	}
 
@@ -525,7 +540,7 @@ class OscpointRebel extends InstanceBase {
 					? addTooltips('feedback', id, def.options)
 					: [
 							...addTooltips('feedback', id, def.options),
-							this.targetOption('Which machine this shows: the top connected machine of a group, or one machine. Default: the default group.'),
+							this.targetOption('Which machine this shows: the top connected machine of all machines, or one machine. Default: all machines.'),
 						],
 				callback: async (fb, context) => {
 					const slot = this.single() ? 1 : followSlot(this.config, (s) => this.isConnected(s), fb.options.target ?? 'legacy')
@@ -548,11 +563,11 @@ class OscpointRebel extends InstanceBase {
 		const defs = {}
 		const machineDefs = this.listMachine().compileVariables()
 		for (const [id, d] of Object.entries(machineDefs)) defs[id] = { name: d.name }
-		defs.follow = { name: 'Fixed name of the machine the main variables follow (top connected machine of the default group)' }
+		defs.follow = { name: 'Fixed name of the machine the main variables follow (the top connected machine)' }
 		defs.follow_name = { name: 'Name of the machine the main variables follow' }
-		defs.all_top = { name: 'Group All: fixed name of its top connected machine' }
-		defs.all_top_name = { name: 'Group All: name of its top connected machine' }
-		defs.droid_missing = { name: 'Machines of the default group with no OSCPoint Droid responding (names, blank when all have one)' }
+		defs.all_top = { name: 'Fixed name of the top connected machine' }
+		defs.all_top_name = { name: 'Name of the top connected machine' }
+		defs.droid_missing = { name: 'Machines with no OSCPoint Droid responding (names, blank when all have one)' }
 		defs.all_droid_missing = { name: 'Machines with no OSCPoint Droid responding (names, blank when all have one)' }
 		for (let g = 1; g <= groupCount(this.config); g++) {
 			defs[`g${g}_top`] = { name: `Group ${groupName(this.config, g)}: fixed name of its top connected machine` }
@@ -562,7 +577,7 @@ class OscpointRebel extends InstanceBase {
 		for (const slot of this.machineSlots()) {
 			const p = fixedName(slot).toLowerCase()
 			const label = machineLabel(this.config, slot)
-			defs[`${p}_status`] = { name: `${label}: status (Not set up / Offline / Connected / Top of ...)` }
+			defs[`${p}_status`] = { name: `${label}: status (Not set up / Offline / Connected / Top)` }
 			defs[`${p}_name`] = { name: `${label}: name` }
 			defs[`${p}_host`] = { name: `${label}: Remote IP` }
 			defs[`${p}_droid`] = { name: `${label}: OSCPoint Droid responding (yes / no / not used / not set up)` }
@@ -583,10 +598,10 @@ class OscpointRebel extends InstanceBase {
 			label: 'Sync to',
 			id: 'source',
 			default: 'top',
-			choices: [{ id: 'top', label: "Top connected machine of the Target's group" }, ...this.machineChoices()],
+			choices: [{ id: 'top', label: 'Top connected machine of the Target' }, ...this.machineChoices()],
 			tooltip:
-				"The machine the others are brought into step with. Top connected machine of the Target's group (default): e.g. Main, or " +
-				'whichever machine has stepped up. Or any machine on this connection. As an expression: a fixed name (ZOSCP1), a name or a slot number.',
+				"The machine the others are brought into step with. Top connected machine of the Target (default): e.g. Main, or " +
+				'whichever machine has stepped up. Or any machine on this connection. As an expression: a fixed name (ZOSCP1), a name or its number in the order.',
 		}
 	}
 
@@ -602,7 +617,7 @@ class OscpointRebel extends InstanceBase {
 	syncTargets(options, source) {
 		const t = resolveTarget(this.config, options.target ?? 'default')
 		if (!t) {
-			this.log('warn', `Sync: Target "${options.target}" isn't a group or machine on this connection`)
+			this.log('warn', `Sync: Target "${options.target}" isn't a machine on this connection`)
 			return []
 		}
 		return t.slots.filter((s) => s !== source && this.isConnected(s))
@@ -619,8 +634,8 @@ class OscpointRebel extends InstanceBase {
 					'a button for "sync now", or in a trigger to keep them following.',
 				options: [
 					this.targetOption(
-						'The machines to bring into step (the Sync to machine itself is left alone). Default: the default group. As an ' +
-							"expression: a group name, a machine's name, a fixed name (ZOSCP2) or a slot number.",
+						'The machines to bring into step (the Sync to machine itself is left alone). Default: all machines. As an ' +
+							"expression: All, a machine's name, a fixed name (ZOSCP2) or its number in the order.",
 					),
 					this.sourceOption(),
 					{
@@ -685,7 +700,7 @@ class OscpointRebel extends InstanceBase {
 					"Opens the presentation the Sync to machine has open, from each Target machine's own active folder (or switches to it if " +
 					'already open). File access must be enabled in OSCPoint on those machines.',
 				options: [
-					this.targetOption('The machines that should open the file (the Sync to machine itself is left alone). Default: the default group.'),
+					this.targetOption('The machines that should open the file (the Sync to machine itself is left alone). Default: all machines.'),
 					this.sourceOption(),
 				],
 				callback: async (action) => {
@@ -749,7 +764,7 @@ class OscpointRebel extends InstanceBase {
 					? []
 					: [
 							this.targetOption(
-								'The machines to check: on if any of them has no OSCPoint Droid responding. Default: the default group.',
+								'The machines to check: on if any of them has no OSCPoint Droid responding. Default: all machines.',
 							),
 						],
 				defaultStyle: { bgcolor: combineRgb(200, 0, 0), color: combineRgb(255, 255, 255) },
@@ -758,7 +773,7 @@ class OscpointRebel extends InstanceBase {
 			machineStatus: {
 				type: 'boolean',
 				name: 'Machine status',
-				description: 'On when a PowerPoint machine is connected, offline, or the top connected machine of a group.',
+				description: 'On when a PowerPoint machine is connected, offline, or the top connected machine.',
 				options: [
 					{
 						type: 'dropdown',
@@ -777,24 +792,11 @@ class OscpointRebel extends InstanceBase {
 						choices: [
 							{ id: 'connected', label: 'Connected' },
 							{ id: 'offline', label: 'Offline (or not set up)' },
-							{ id: 'top', label: 'Top of a group' },
+							{ id: 'top', label: 'The top connected machine' },
 						],
 						tooltip:
-							'Connected (default): OSCPoint is replying. Offline: set up but not replying, or not set up. Top of a group: the top ' +
-							'connected machine of the group below.',
-					},
-					{
-						type: 'dropdown',
-						label: 'Group',
-						id: 'group',
-						default: 'default',
-						isVisibleExpression: "$(options:state) == 'top'",
-						choices: [
-							{ id: 'default', label: 'Default group' },
-							{ id: 'all', label: 'All' },
-							...range(groupCount(this.config)).map((g) => ({ id: `g${g}`, label: groupName(this.config, g) })),
-						],
-						tooltip: 'For "Top of a group": which group. Default: the default group.',
+							'Connected (default): OSCPoint is replying. Offline: set up but not replying, or not set up. The top connected ' +
+							'machine: the first connected one in machine order, the one All machines fires first.',
 					},
 				],
 				defaultStyle: { bgcolor: combineRgb(0, 102, 0), color: combineRgb(255, 255, 255) },
@@ -804,7 +806,7 @@ class OscpointRebel extends InstanceBase {
 						case 'offline':
 							return !this.isConnected(slot)
 						case 'top':
-							return this.isConnected(slot) && followSlot(this.config, (s) => this.isConnected(s), fb.options.group ?? 'default') === slot
+							return this.isConnected(slot) && followSlot(this.config, (s) => this.isConnected(s), 'default') === slot
 						default:
 							return this.isConnected(slot)
 					}
@@ -823,7 +825,7 @@ class OscpointRebel extends InstanceBase {
 						choices: this.machineChoices(),
 						tooltip: 'The machine to check. Default: ZOSCP2.',
 					},
-					{ ...this.sourceOption(), default: 'm1', tooltip: 'The machine to compare with. Default: ZOSCP1. "Top connected machine" uses the default group.' },
+					{ ...this.sourceOption(), default: 'm1', tooltip: 'The machine to compare with. Default: ZOSCP1. "Top connected machine": the first connected one in machine order.' },
 				],
 				defaultStyle: { bgcolor: combineRgb(200, 0, 0), color: combineRgb(255, 255, 255) },
 				callback: (fb) => {

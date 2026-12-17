@@ -26,7 +26,7 @@ function machinePresets(config) {
 				{ feedbackId: 'machineStatus', options: { machine: `m${slot}`, state: 'connected' }, style: { bgcolor: combineRgb(0, 102, 0) } },
 				{
 					feedbackId: 'machineStatus',
-					options: { machine: `m${slot}`, state: 'top', group: 'default' },
+					options: { machine: `m${slot}`, state: 'top' },
 					style: { bgcolor: combineRgb(0, 150, 0) },
 				},
 			],
@@ -139,7 +139,7 @@ function buildPresets(self, actions, feedbacks) {
 				type: 'simple',
 				name: 'Status of each PowerPoint machine',
 				description:
-					'Green when connected, brighter green when it is the top machine of the default group, red when offline or not set up.',
+					'Green when connected, brighter green when it is the top connected machine, red when offline or not set up.',
 				presets: m.ids,
 			},
 		],

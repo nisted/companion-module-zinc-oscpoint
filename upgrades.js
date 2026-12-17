@@ -78,5 +78,40 @@ function upgradeToRebel(_context, props) {
 	return result
 }
 
-module.exports = [upgradeToRebel]
+/**
+ * OSCPoint Rebel 3.0.0-rebel.4: groups are gone. A Target of a group, or the old "All" choice, becomes
+ * "All machines" (id 'default'); a Set connection settings button's Own feedback port moves to the one
+ * Own ports and timeout switch. Expressions are left as written (they resolve "All" and machine names).
+ */
+function upgradeNoGroups(_context, props) {
+	const result = { updatedConfig: null, updatedSecrets: null, updatedActions: [], updatedFeedbacks: [] }
+	const fixTarget = (item) => {
+		const t = item.options?.target
+		if (!t || typeof t !== 'object' || t.isExpression) return false
+		if (t.value === 'all' || /^g\d+$/.test(String(t.value))) {
+			item.options.target = wrap('default')
+			return true
+		}
+		return false
+	}
+	for (const action of props.actions ?? []) {
+		let changed = fixTarget(action)
+		if (action.actionId === 'connectionSetSettings') {
+			for (const k of Object.keys(action.options)) {
+				const m = /^m(\d+)_own_port$/.exec(k)
+				if (!m) continue
+				const own = `m${m[1]}_own`
+				if (String(val(action.options[own]) ?? '').trim() === '') action.options[own] = action.options[k]
+				delete action.options[k]
+				changed = true
+			}
+		}
+		if (changed) result.updatedActions.push(action)
+	}
+	for (const fb of props.feedbacks ?? []) if (fixTarget(fb)) result.updatedFeedbacks.push(fb)
+	return result
+}
+
+module.exports = [upgradeToRebel, upgradeNoGroups]
 module.exports.upgradeToRebel = upgradeToRebel
+module.exports.upgradeNoGroups = upgradeNoGroups

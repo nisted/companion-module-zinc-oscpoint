@@ -1,11 +1,11 @@
 // OSCPoint Rebel: the connection page.
-// Several PowerPoint machines (slots ZOSCP1, ZOSCP2...), groups of machines, settings shared by
-// every machine (with an "own settings" switch per machine), and the settings that the
-// 'Set connection settings' action can change (each with a Change back switch).
+// Several PowerPoint machines (ZOSCP1, ZOSCP2... behind the scenes), default ports and timeout used by
+// every machine unless it has its own, and the settings that the 'Set connection settings' action can
+// change (each with a Change back switch). No groups (taken out in 3.0.0-rebel.4).
 // Pattern taken from the QLab Rebel (nisted/companion-module-figure53-qlab-advance).
 
 const DefaultMachineCount = 3
-const DefaultGroupCount = 1
+const DefaultGroupCount = 0
 const MaxCount = 9999
 
 const Defaults = {
@@ -28,72 +28,6 @@ const DiscoverySlots = 8
 /** Where the help lives online, for the More info links */
 const HelpUrl = 'https://github.com/nisted/companion-module-zinc-oscpoint/blob/rebel-point/companion/HELP.md'
 const DroidDownload = 'https://github.com/nisted/oscpoint-droid/releases/latest'
-
-/** GitHub's anchor for a help heading */
-function helpAnchor(heading) {
-	return (
-		'#' +
-		heading
-			.toLowerCase()
-			.replace(/[^\p{L}\p{N}\s-]/gu, '')
-			.trim()
-			.replace(/\s/g, '-')
-	)
-}
-
-/**
- * A small "More info" line naming a help section. Companion opens every link on the connection page in a new tab
- * and has no address for a module's help, so this points at the help at the bottom of the page instead of linking.
- */
-function moreInfo(id, heading, width = 12) {
-	return {
-		type: 'static-text',
-		id: `${id}_info`,
-		label: '',
-		width,
-		value: `<i>More info: see <b>${heading}</b> in the help at the bottom of this page, or press <b>?</b> at the top of this panel.</i>`,
-	}
-}
-
-/** The tickbox id for one network choice of a machine: m1_net_10_66_200, m1_net_full */
-function netKey(slot, choice) {
-	return `m${slot}_net_${choice === 'full' ? 'full' : choice.replace(/\.$/, '').replace(/\./g, '_')}`
-}
-
-/** The network choices shown for a machine: this computer's networks, a saved one not here, and Type the full IP */
-function netOptions(config, slot, nets = localNetworks()) {
-	const list = nets.map((n) => ({ id: n.prefix, label: `${n.prefix}…`, here: n }))
-	const saved = config?.[`m${slot}_net`]
-	if (saved && saved !== 'full' && saved !== 'none' && !list.some((c) => c.id === saved)) {
-		list.push({ id: saved, label: `${saved}… (not on this computer)`, here: null })
-	}
-	list.push({ id: 'full', label: 'Type the full IP', here: null })
-	return list
-}
-
-/**
- * Keep a machine's network tickboxes and its stored network in step. The tickboxes win when the page has them
- * (only one can be ticked; if a newly ticked one sits beside the old one, the new one wins).
- */
-function syncNetTicks(config, slot) {
-	const key = `m${slot}_net`
-	const all = Object.keys(config).filter((k) => k.startsWith(`${key}_`) && typeof config[k] === 'boolean')
-	if (all.length === 0) {
-		for (const o of netOptions(config, slot)) config[netKey(slot, o.id)] = o.id === config[key]
-		return
-	}
-	const ticked = all.filter((k) => config[k] === true)
-	let pick = null
-	if (ticked.length > 0) {
-		const old = config[key] ? netKey(slot, config[key]) : ''
-		const chosen = ticked.find((k) => k !== old) ?? ticked[0]
-		pick = chosen === `${key}_full` ? 'full' : chosen.slice(key.length + 1).replace(/_/g, '.') + '.'
-	}
-	config[key] = pick ?? 'none'
-	for (const k of all) config[k] = false
-	if (pick) config[netKey(slot, pick)] = true
-	for (const o of netOptions(config, slot)) if (config[netKey(slot, o.id)] === undefined) config[netKey(slot, o.id)] = false
-}
 
 /**
  * This computer's IPv4 networks, as the first three numbers ("10.66.200.") and the full address.
@@ -124,14 +58,13 @@ function localNetworks() {
 function machineHost(config, slot) {
 	// an IP set by the 'Set connection settings' action wins until Change back
 	if (config?.[`m${slot}_host_set`] === true) return String(config?.[`m${slot}_host`] ?? '').trim()
-	const found = slot <= DiscoverySlots ? config?.[`m${slot}_found`] : null
+	const found = slot <= DiscoverySlots && config?.droid_settings === true ? config?.[`m${slot}_found`] : null
 	if (found) {
 		const text = String(found)
 		const sep = text.lastIndexOf(':')
 		return sep > 0 ? text.slice(0, sep) : text
 	}
 	const net = String(config?.[`m${slot}_net`] ?? 'full')
-	if (net === 'none') return ''
 	if (net !== 'full' && /^\d{1,3}\.\d{1,3}\.\d{1,3}\.$/.test(net)) {
 		const last = String(config?.[`m${slot}_octet`] ?? '').trim()
 		return /^\d{1,3}$/.test(last) && Number(last) <= 255 ? net + last : ''
@@ -172,9 +105,9 @@ function machineCount(config) {
 	return Number.isFinite(n) && n >= 1 ? Math.min(n, MaxCount) : DefaultMachineCount
 }
 
-function groupCount(config) {
-	const n = Math.floor(Number(config?.group_count))
-	return Number.isFinite(n) && n >= 0 ? Math.min(n, MaxCount) : DefaultGroupCount
+/** Groups were taken out in 3.0.0-rebel.4: always none */
+function groupCount() {
+	return 0
 }
 
 function fixedName(slot) {
@@ -231,14 +164,14 @@ function groupMemberProblems(config, g) {
 		})
 }
 
-/** Whether a machine uses its own remote port / OSCPoint Droid port / timeout */
+/** Whether a machine uses its own ports and timeout (one machine always uses the default ones) */
 function ownSettings(config, slot) {
-	return config?.[`m${slot}_own`] === true
+	return machineCount(config) > 1 && config?.[`m${slot}_own`] === true
 }
 
-/** Whether a machine listens for its feedback on its own port */
+/** Whether a machine listens for its feedback on its own port (the same switch as the rest, since rebel.4) */
 function ownPort(config, slot) {
-	return config?.[`m${slot}_own_port`] === true
+	return ownSettings(config, slot)
 }
 
 function num(v, fallback) {
@@ -276,23 +209,21 @@ function machineDelay(config, slot) {
 const portHint = 'A port number, 1 to 65535.'
 
 const GlobalSettable = [
-	{ id: 'default_group', label: 'Default group', hint: 'A group name, "All", or a group number.' },
-	{ id: 'legacy_target', label: 'Older buttons go to', hint: '"machine 1" or "default group".' },
-	{ id: 'listen_port', label: 'Feedback port (every machine)', hint: portHint, kind: 'port' },
-	{ id: 'remote_port', label: 'Remote port (every machine)', hint: portHint, kind: 'port' },
-	{ id: 'helper_port', label: 'OSCPoint Droid port (every machine)', hint: 'A port number, 0 to 65535 (0 = not used).', kind: 'port0' },
-	{ id: 'heartbeat', label: 'Connection timeout, seconds (every machine)', hint: 'Whole seconds, 0 to 120 (0 = off).', kind: 'timeout' },
+	{ id: 'legacy_target', label: 'Older buttons go to', hint: '"machine 1" or "all".' },
+	{ id: 'listen_port', label: 'Default feedback port', hint: portHint, kind: 'port' },
+	{ id: 'remote_port', label: 'Default remote port', hint: portHint, kind: 'port' },
+	{ id: 'helper_port', label: 'Default Droid port', hint: 'A port number, 0 to 65535 (0 = not used).', kind: 'port0' },
+	{ id: 'heartbeat', label: 'Default connection timeout, seconds', hint: 'Whole seconds, 0 to 120 (0 = off).', kind: 'timeout' },
 ]
 
 const MachineSettable = [
 	{ key: 'name', label: 'Name', hint: 'Any text, e.g. Main or Backup.', kind: 'text' },
-	{ key: 'host', label: 'Remote IP', hint: 'An IPv4 address or host name.', kind: 'host' },
-	{ key: 'delay', label: 'Delay time (ms)', hint: 'Milliseconds, 0 or more.', kind: 'delay' },
-	{ key: 'own_port', label: 'Own feedback port', hint: 'on or off.', kind: 'onoff' },
-	{ key: 'listen_port', label: 'Own feedback port number', hint: portHint, kind: 'port' },
-	{ key: 'own', label: 'Own remote port / OSCPoint Droid port / timeout', hint: 'on or off.', kind: 'onoff' },
+	{ key: 'host', label: 'IP or host name', hint: 'An IPv4 address or host name.', kind: 'host' },
+	{ key: 'delay', label: 'Delay (ms)', hint: 'Milliseconds, 0 or more.', kind: 'delay' },
+	{ key: 'own', label: 'Own ports and timeout', hint: 'on or off.', kind: 'onoff' },
+	{ key: 'listen_port', label: 'Own feedback port', hint: portHint, kind: 'port' },
 	{ key: 'remote_port', label: 'Own remote port', hint: portHint, kind: 'port' },
-	{ key: 'helper_port', label: 'Own OSCPoint Droid port', hint: 'A port number, 0 to 65535 (0 = not used).', kind: 'port0' },
+	{ key: 'helper_port', label: 'Own Droid port', hint: 'A port number, 0 to 65535 (0 = not used).', kind: 'port0' },
 	{ key: 'heartbeat', label: 'Own connection timeout, seconds', hint: 'Whole seconds, 0 to 120 (0 = off).', kind: 'timeout' },
 ]
 
@@ -364,15 +295,11 @@ function parseSetting(config, field, text) {
 			return onOff(t)
 	}
 	switch (field.id) {
-		case 'default_group': {
-			const g = findGroup(config, t)
-			return g === null ? { ok: false, why: 'needs a group name, "All" or a group number' } : { ok: true, value: g }
-		}
 		case 'legacy_target': {
 			const l = t.toLowerCase().replace(/\s+/g, '')
 			if (['machine1', 'm1', '1', 'zoscp1'].includes(l)) return { ok: true, value: 'm1' }
-			if (['defaultgroup', 'default', 'group'].includes(l)) return { ok: true, value: 'default' }
-			return { ok: false, why: 'needs "machine 1" or "default group"' }
+			if (['all', 'allmachines', 'defaultgroup', 'default'].includes(l)) return { ok: true, value: 'default' }
+			return { ok: false, why: 'needs "machine 1" or "all"' }
 		}
 	}
 	return { ok: false, why: "can't be set" }
@@ -525,83 +452,43 @@ function hostFields(config, field) {
 	return [input, { ...locked, isVisibleExpression: by }, { ...back, isVisibleExpression: by }, set]
 }
 
-/**
- * A row of tickboxes, one per network choice, that work like radio buttons: ticking one hides the others
- * (Companion has no radio-button field). Unticking it brings them all back.
- */
-function netTickboxes(config, slot, nets, manual) {
-	const options = netOptions(config, slot, nets)
-	const ids = options.map((o) => netKey(slot, o.id))
-	const fields = [
-		{
-			type: 'static-text',
-			id: `m${slot}_net_head`,
-			width: 12,
-			label: 'Network',
-			value: "Tick the network the PowerPoint machine is on (this computer's networks, first three numbers of the IP), then type its last number. Or tick Type the full IP.",
-			isVisibleExpression: manual,
-		},
-	]
-	options.forEach((o, i) => {
-		const others = ids.filter((_, j) => j !== i).map((id) => `!$(options:${id})`)
-		const alone = others.length ? others.join(' && ') : 'true'
-		fields.push({
-			type: 'checkbox',
-			id: ids[i],
-			label: o.label,
-			width: 3,
-			default: false,
-			isVisibleExpression: manual === undefined ? alone : `(${manual}) && ${alone}`,
-			tooltip:
-				o.id === 'full'
-					? 'Tick to type the whole IP address (or host name) of the PowerPoint machine. Ticking it hides the other choices; untick to see them again. Default: off.'
-					: o.here
-						? `Tick if the PowerPoint machine is on ${o.id}… (this computer is ${o.here.address} on ${o.here.name}), then type the last number. Ticking it hides the other choices; untick to see them again. Default: off.`
-						: "A network saved earlier that this computer isn't on. Untick it to pick another. Default: off.",
-		})
-	})
-	return fields
+/** A section heading across the whole page: a heavy rule and the title (the newline makes Companion give it the full width) */
+function heading(id, title, size = 2, isVisibleExpression = undefined) {
+	const rule = size === 2 ? '<hr style="border:0;border-top:4px solid currentColor;margin:18px 0 6px">' : '<hr style="margin:16px 0 4px">'
+	return {
+		type: 'static-text',
+		id,
+		label: '',
+		width: 12,
+		value: `${rule}\n<h${size} style="margin:0">${title}</h${size}>`,
+		...(isVisibleExpression ? { isVisibleExpression } : {}),
+	}
+}
+
+/** The network choices for a machine: this computer's networks, a saved one not here, and Enter IP or host name */
+function netChoices(config, slot, nets) {
+	const list = nets.map((n) => ({ id: n.prefix, label: `${n.prefix}… (${n.name})` }))
+	const saved = config?.[`m${slot}_net`]
+	if (saved && saved !== 'full' && !list.some((c) => c.id === saved)) list.push({ id: saved, label: `${saved}… (not on this computer)` })
+	list.push({ id: 'full', label: 'Enter IP or host name' })
+	return list
 }
 
 /** The connection page */
 function GetConfigFields(config) {
 	const mCount = machineCount(config)
-	const gCount = groupCount(config)
 	const multi = '$(options:machine_count) > 1'
 	const nets = localNetworks()
-	const here = nets.length
-		? nets.map((n) => `<b>${n.address}</b> (${n.name})`).join(', ')
-		: 'no network found on this computer'
+	const here = nets.length ? nets.map((n) => `<b>${n.address}</b>`).join(', ') : 'no network found on this computer'
+	const port = (id, label, def, tooltip, extra = {}) => ({ type: 'number', id, label, width: 6, min: 1, max: 65535, default: def, tooltip, ...extra })
 	const fields = [
 		{
 			type: 'static-text',
-			id: 'important-line',
+			id: 'intro',
 			width: 12,
-			label: 'OSCPoint lets you drive and keep an eye on PowerPoint on Windows, all over OSC.',
-			value:
-				`First things first: each PowerPoint machine needs the free OSCPoint add-in installed. Grab it here: <a href='https://oscpoint.com/donate' target="_blank">https://oscpoint.com/</a><br/>` +
-				'One connection runs one PowerPoint machine, or as many as you like: a main, a backup, a spare. Each one is a <b>machine</b> with a ' +
-				'fixed name (ZOSCP1, ZOSCP2...) that its variables use, and a name of your own (Main, Backup...) shown everywhere else. ' +
-				'With more than one, machines go in <b>groups</b> in priority order: a button fires the top connected machine straight away and the ' +
-				'others after their delay; if the top one goes quiet, the next connected one steps up. The full help is at the bottom of this page.',
+			label: '',
+			value: 'Runs one or more PowerPoint machines, each with the free OSCPoint add-in (<a href="https://oscpoint.com/" target="_blank">oscpoint.com</a>). The full help is at the bottom of this page.',
 		},
-		{
-			type: 'static-text',
-			id: 'local-ips',
-			width: 12,
-			label: 'This Companion computer',
-			value: `Send OSCPoint feedback here: ${here}. Set this IP and the feedback port below on each PowerPoint machine's OSCPoint ribbon tab.`,
-		},
-		{
-			type: 'static-text',
-			id: 'set-by-action-line',
-			width: 12,
-			label: 'Changing these from a button, a trigger or a variable',
-			value:
-				'Use the <b>Set connection settings</b> action. Anything it changes shows up here as <i>set by an action</i>, with a ' +
-				'<b>Change back</b> switch to put back what was here before.',
-		},
-		moreInfo('set-by-action', 'Changing the connection from a button, a trigger or a variable'),
 		{
 			type: 'number',
 			id: 'machine_count',
@@ -611,299 +498,111 @@ function GetConfigFields(config) {
 			max: MaxCount,
 			default: DefaultMachineCount,
 			tooltip:
-				'How many PowerPoint machines this connection talks to: 1 or more, default 3 (the field stops at 9999). With 1, only the ' +
-				'settings a single machine needs are shown. Raise it, Save, then close and reopen this page to see the new machines. ' +
-				'Lowering it drops the last machines; their settings are kept in case you raise it again.',
+				'How many PowerPoint machines this connection runs: 1 or more, default 3. Save, then close and reopen this page to set ' +
+				'up each machine. With 1, only what a single machine needs is shown. Lowering it drops the last machines; their ' +
+				'settings are kept in case you raise it again.',
 		},
-		{
-			type: 'number',
-			id: 'group_count',
-			label: 'Number of groups',
-			width: 6,
-			min: 0,
-			max: MaxCount,
-			default: DefaultGroupCount,
-			isVisibleExpression: multi,
-			tooltip:
-				'How many groups of machines you want, as well as the built-in group "All": 0 or more, default 1. Raise it, Save, then ' +
-				'close and reopen this page to see the new groups.',
-		},
-		moreInfo('machines', 'Machines, groups and targets', 12),
-		...lockable(config, {
-			type: 'dropdown',
-			id: 'default_group',
-			label: 'Default group',
-			width: 6,
-			default: 'all',
-			isVisibleExpression: multi,
-			choices: [{ id: 'all', label: 'All (every machine, in slot order)' }, ...groupChoices(config)],
-			tooltip:
-				'Where an action or feedback goes when its Target is "Default group", and the machine the main variables follow (its top ' +
-				'connected machine). Default: All (top = the lowest-numbered connected machine).',
-		}),
-		...lockable(config, {
-			type: 'dropdown',
-			id: 'legacy_target',
-			label: 'Older buttons go to',
-			width: 6,
-			default: 'm1',
-			isVisibleExpression: multi,
-			choices: [
-				{ id: 'm1', label: 'Machine 1 (ZOSCP1) only' },
-				{ id: 'default', label: 'The default group' },
-			],
-			tooltip:
-				'Buttons made before this version have no Target. They go to machine 1 (default), as they always did, or to the default ' +
-				'group if you pick that. Their Target field shows "Older button: as the connection page says".',
-		}),
 		{
 			type: 'static-text',
-			id: 'shared_head',
-			width: 12,
-			label: 'Ports and timeout',
-			value: '<hr/>Used by every machine, unless a machine has its own switched on in its section below.',
+			id: 'count_note',
+			width: 6,
+			label: '',
+			value: '<i>Pick how many, Save, then close and reopen this page to set up each machine.</i>',
 		},
-		...lockable(config, {
-			type: 'number',
-			id: 'listen_port',
-			label: 'Feedback port (default 35550)',
-			width: 6,
-			min: 1,
-			max: 65535,
-			default: Defaults.listen_port,
-			tooltip:
-				'The port this connection listens on for feedback from OSCPoint and OSCPoint Droid, 1 to 65535, default 35550. Set each ' +
-				"PowerPoint machine's OSCPoint ribbon to send feedback to this computer's IP (shown above) on this port. Machines are told " +
-				'apart by their IP address.',
-		}),
-		...lockable(config, {
-			type: 'number',
-			id: 'remote_port',
-			label: 'Remote port (default 35551)',
-			width: 6,
-			min: 1,
-			max: 65535,
-			default: Defaults.remote_port,
-			tooltip:
-				"OSCPoint's listening port on each PowerPoint machine, 1 to 65535, default 35551. Set in PowerPoint on the OSCPoint ribbon tab.",
-		}),
-		...lockable(config, {
-			type: 'number',
-			id: 'helper_port',
-			label: 'OSCPoint Droid port (0 = not used, default 35553)',
-			width: 6,
-			min: 0,
-			max: 65535,
-			default: Defaults.helper_port,
-			tooltip:
-				'Port of OSCPoint Droid, the optional Windows app on each PowerPoint machine (custom shows, go to build, notes scroll and ' +
-				'size, VT timer, found on the network), 0 to 65535, default 35553. It replies on the feedback port. 0 = not used.',
-		}),
-		...lockable(config, {
-			type: 'number',
-			id: 'heartbeat',
-			label: 'Connection timeout, seconds (0 = off, default 10)',
-			width: 6,
-			min: 0,
-			max: 120,
-			default: Defaults.heartbeat,
-			tooltip:
-				'A machine only shows as connected once OSCPoint actually replies. If nothing is heard for this many seconds (0 to 120, ' +
-				'default 10) it shows as offline (and, with several machines, the next one in its group steps up). Needs OSC feedbacks ' +
-				'switched on in OSCPoint. 0 = off: a machine counts as connected as soon as it has an IP.',
-		}),
-		moreInfo('ports', 'Ports'),
-		moreInfo('droid', 'OSCPoint Droid: the optional extra'),
 	]
-
-	for (let g = 1; g <= gCount; g++) {
-		const problems = groupMemberProblems(config, g)
-		fields.push(
-			{
-				type: 'static-text',
-				id: `g${g}_head`,
-				width: 12,
-				label: `Group ${g}: ${groupName(config, g)}`,
-				isVisibleExpression: multi,
-				value:
-					'<hr/>' + (problems.length === 0 ? '' : `<b>Not machines on this connection, left out:</b> ${problems.join(', ')}`),
-			},
-			{
-				type: 'textinput',
-				id: `g${g}_name`,
-				label: 'Group name',
-				width: 4,
-				default: g === 1 ? 'Show' : `Group ${g}`,
-				isVisibleExpression: multi,
-				tooltip: 'Any name, shown in the Target dropdowns (e.g. Show, Side screens). Default: Show for group 1, else Group N.',
-			},
-			{
-				type: 'textinput',
-				id: `g${g}_members`,
-				label: 'Machines, in priority order',
-				width: 8,
-				default: g === 1 ? '1, 2' : '',
-				isVisibleExpression: multi,
-				tooltip:
-					'Machine slot numbers, highest priority first, separated by commas: "1, 2" means ZOSCP1 is the top machine and ZOSCP2 ' +
-					"steps up when ZOSCP1 goes quiet. Numbers that aren't machines are left out and shown above. Default for group 1: 1, 2.",
-			},
-		)
-	}
 
 	for (let slot = 1; slot <= mCount; slot++) {
 		const p = (k) => `m${slot}_${k}`
-		const fixed = fixedName(slot)
-		const discover = slot <= DiscoverySlots
+		const name = friendlyName(config, slot)
 		const byAction = `$(options:${p('host_set')})`
-		const manual = discover ? `!$(options:${p('found')}) && !${byAction}` : `!${byAction}`
-		const and = (a, b) => (a === undefined ? b : `(${a}) && ${b}`)
-		const prefixes = netOptions(config, slot, nets).filter((o) => o.id !== 'full')
-		const prefixTicked = prefixes.length ? prefixes.map((o) => `$(options:${netKey(slot, o.id)})`).join(' || ') : 'false'
-		fields.push({
-			type: 'static-text',
-			id: p('head'),
-			width: 12,
-			label: `━━━━━  Machine ${fixed} · ${friendlyName(config, slot)}  ━━━━━`,
-			value: `<hr/>Variables for this machine start with <b>${fixed.toLowerCase()}_</b>, e.g. $(…:${fixed.toLowerCase()}_currentSlide).`,
-		})
+		const found = slot <= DiscoverySlots ? ` && !($(options:droid_settings) && $(options:${p('found')}))` : ''
+		const manual = `!${byAction}${found}`
 		fields.push(
+			heading(p('head'), name || `Machine ${slot}`),
 			...lockable(config, {
 				type: 'textinput',
 				id: p('name'),
 				label: 'Name',
-				width: 6,
+				width: 12,
 				default: defaultMachineName(slot),
 				tooltip:
-					`A name of your own for ${fixed}, e.g. Main, Backup, Spare. Shown in dropdowns, the Target field, logs and status. ` +
-					`Renaming breaks nothing: buttons and variables use the fixed name ${fixed}. Default: ${defaultMachineName(slot)}.`,
+					`Your name for this machine, e.g. Main, Backup, Spare: the heading above, and shown in dropdowns, logs and status. ` +
+					`Renaming breaks nothing: buttons and variables use its fixed name ${fixedName(slot)} (variables start ` +
+					`${fixedName(slot).toLowerCase()}_). Default: ${defaultMachineName(slot)}.`,
 			}),
-		)
-		if (discover) {
-			fields.push({
-				type: 'bonjour-device',
-				id: p('found'),
-				label: 'PowerPoint machine (found on the network)',
-				width: 6,
-				isVisibleExpression: `!${byAction}`,
+			{
+				type: 'dropdown',
+				id: p('net'),
+				label: 'Network',
+				width: 12,
+				default: nets[0]?.prefix ?? 'full',
+				choices: netChoices(config, slot, nets),
+				isVisibleExpression: manual,
 				tooltip:
-					'PowerPoint machines running OSCPoint Droid announce themselves on the network and are listed here: pick one and its ' +
-					'IP is used. Manual (default): set the IP below. A machine without OSCPoint Droid is not listed; type its IP instead. ' +
-					`Only machines 1 to ${DiscoverySlots} have this list.`,
-			})
-		} else {
-			fields.push({
-				type: 'static-text',
-				id: p('nofound'),
-				width: 6,
-				label: 'PowerPoint machine',
-				value: `Set the IP below (the "found on the network" list is on machines 1 to ${DiscoverySlots} only).`,
-			})
-		}
-		fields.push(
-			...netTickboxes(config, slot, nets, manual),
+					"The network the PowerPoint machine is on: this Companion computer's networks (the first three numbers of the IP), " +
+					'then type its last number below. Or Enter IP or host name for any other address, or a name such as H04-GFXA. ' +
+					`Default: ${nets[0] ? nets[0].prefix + '… (this computer\'s first network)' : 'Enter IP or host name'}.`,
+			},
 			{
 				type: 'textinput',
 				id: p('octet'),
 				label: 'Last number of the IP',
-				width: 6,
+				width: 12,
 				default: '',
-				isVisibleExpression: and(manual, `(${prefixTicked})`),
-				tooltip: 'The last number of the PowerPoint machine\'s IP, 0 to 255 (e.g. 21 for 10.66.200.21). Blank (default): this machine is not used.',
+				isVisibleExpression: `(${manual}) && $(options:${p('net')}) != 'full'`,
+				tooltip: "The last number of the PowerPoint machine's IP, 0 to 255 (21 for 10.66.200.21). Blank (default): this machine is not used.",
 			},
 			...hostFields(config, {
 				type: 'textinput',
 				id: p('host'),
-				label: 'Remote IP',
-				width: 6,
+				label: 'IP or host name',
+				width: 12,
 				default: '',
-				isVisibleExpression: and(manual, `$(options:${netKey(slot, 'full')})`),
+				isVisibleExpression: `(${manual}) && $(options:${p('net')}) == 'full'`,
 				tooltip:
-					'The full IP address (or host name) of this PowerPoint machine, running OSCPoint and, if used, OSCPoint Droid. ' +
+					'The IP address (10.66.100.137) or host name (H04-GFXA, or H04-GFXA.local) of this PowerPoint machine. A host name ' +
+					"must be one this Companion computer can look up on the show network; it's looked up again every 30 seconds. " +
 					'Blank (default): this machine is not used.',
 			}),
-			moreInfo(p('ip'), 'Setting each machine\'s IP'),
 			...lockable(config, {
 				type: 'dropdown',
 				id: p('delay'),
-				label: 'Delay time (ms)',
-				width: 6,
+				label: 'Delay (ms)',
+				width: 12,
 				default: '0',
 				allowCustom: true,
 				isVisibleExpression: multi,
 				choices: delayChoices(false),
 				tooltip:
-					'How long after a button press this machine fires, in milliseconds, when it is not the top connected machine of the ' +
-					'group the button targets (the top one always fires straight away). Pick one or type any number: 0 or more, no upper ' +
-					'limit. Negative numbers and text are not accepted (logged, and 0 is used). Default: 0 (no delay). Each action can override it.',
-			}),
-			{
-				type: 'static-text',
-				id: p('spacer'),
-				width: 6,
-				label: '',
-				value: '',
-				isVisibleExpression: multi,
-			},
-			...lockable(config, {
-				type: 'checkbox',
-				id: p('own_port'),
-				label: 'Own feedback port',
-				width: 6,
-				default: false,
-				isVisibleExpression: multi,
-				tooltip:
-					'Off (default): this machine sends its feedback to the shared feedback port above. On: it uses its own port, set below.',
-			}),
-			...lockable(config, {
-				type: 'number',
-				id: p('listen_port'),
-				label: 'Feedback port',
-				width: 6,
-				min: 1,
-				max: 65535,
-				default: Defaults.listen_port + 2 * slot,
-				isVisibleExpression: `${multi} && $(options:${p('own_port')})`,
-				tooltip:
-					"This machine's own feedback port, 1 to 65535. Set the same port on this machine's OSCPoint ribbon. " +
-					`Default: ${Defaults.listen_port + 2 * slot}.`,
+					'How long after a button press this machine fires when it is not the top connected machine (the top one always fires ' +
+					'straight away). Pick one or type any number: 0 or more, no upper limit. Default: 0 (no delay). Each action can override it.',
 			}),
 			...lockable(config, {
 				type: 'checkbox',
 				id: p('own'),
-				label: 'Own remote port / OSCPoint Droid port / timeout',
+				label: 'Own ports and timeout',
 				width: 12,
 				default: false,
 				isVisibleExpression: multi,
-				tooltip: 'Off (default): this machine uses the ports and timeout above. On: it uses the three below instead.',
+				tooltip:
+					'Off (default): this machine uses the default ports and timeout further down. On: it uses its own, set here. Each ' +
+					"machine needs its own feedback port if you're following OSCPoint's own set-up notes, but this connection can tell " +
+					'machines apart by IP, so sharing one works too.',
 			}),
-			...lockable(config, {
-				type: 'number',
-				id: p('remote_port'),
-				label: 'Remote port',
-				width: 4,
-				min: 1,
-				max: 65535,
-				default: Defaults.remote_port,
-				isVisibleExpression: `${multi} && $(options:${p('own')})`,
-				tooltip: "OSCPoint's listening port on this machine, 1 to 65535. Default: 35551.",
-			}),
-			...lockable(config, {
-				type: 'number',
-				id: p('helper_port'),
-				label: 'OSCPoint Droid port',
-				width: 4,
-				min: 0,
-				max: 65535,
-				default: Defaults.helper_port,
-				isVisibleExpression: `${multi} && $(options:${p('own')})`,
-				tooltip: "OSCPoint Droid's port on this machine, 0 to 65535 (0 = not used). Default: 35553.",
-			}),
+			...lockable(config, port(p('listen_port'), 'Feedback port', Defaults.listen_port + 2 * (slot - 1),
+				`This machine's feedback port (set the same on its OSCPoint ribbon tab), 1 to 65535. Default: ${Defaults.listen_port + 2 * (slot - 1)}.`,
+				{ isVisibleExpression: `${multi} && $(options:${p('own')})` })),
+			...lockable(config, port(p('remote_port'), 'Remote port', Defaults.remote_port,
+				"OSCPoint's listening port on this machine (its OSCPoint ribbon tab), 1 to 65535. Default: 35551.",
+				{ isVisibleExpression: `${multi} && $(options:${p('own')})` })),
+			...lockable(config, port(p('helper_port'), 'Droid port', Defaults.helper_port,
+				"OSCPoint Droid's port on this machine, 0 to 65535 (0 = not used). Default: 35553.",
+				{ min: 0, isVisibleExpression: `${multi} && $(options:${p('own')})` })),
 			...lockable(config, {
 				type: 'number',
 				id: p('heartbeat'),
 				label: 'Connection timeout (s)',
-				width: 4,
+				width: 6,
 				min: 0,
 				max: 120,
 				default: Defaults.heartbeat,
@@ -914,19 +613,89 @@ function GetConfigFields(config) {
 	}
 
 	fields.push(
+		heading('ports_head', 'Default ports and timeout', 3, multi),
+		heading('ports_head1', 'Ports and timeout', 3, '$(options:machine_count) <= 1'),
+		{
+			type: 'static-text',
+			id: 'local-ips',
+			width: 12,
+			label: '',
+			value: `Send OSCPoint feedback to this computer: ${here}`,
+		},
+		...lockable(config, port('listen_port', 'Feedback port', Defaults.listen_port,
+			"Where OSCPoint sends its feedback: set this computer's IP (shown above) and this port on each PowerPoint machine's " +
+			'OSCPoint ribbon tab, 1 to 65535. Default: 35550.')),
+		...lockable(config, port('remote_port', 'Remote port', Defaults.remote_port,
+			"OSCPoint's listening port on each PowerPoint machine (its OSCPoint ribbon tab), 1 to 65535. Default: 35551.")),
+		...lockable(config, port('helper_port', 'Droid port', Defaults.helper_port,
+			'Port of OSCPoint Droid, the optional Windows app on each PowerPoint machine, 0 to 65535 (0 = not used). Default: 35553.', { min: 0 })),
+		...lockable(config, {
+			type: 'number',
+			id: 'heartbeat',
+			label: 'Connection timeout (s)',
+			width: 6,
+			min: 0,
+			max: 120,
+			default: Defaults.heartbeat,
+			tooltip:
+				'A machine only shows as connected once OSCPoint replies. Nothing heard for this many seconds (0 to 120, default 10) ' +
+				'and it shows as offline. Needs OSC feedbacks switched on in OSCPoint. 0 = off.',
+		}),
+		heading('more_head', 'More settings', 3),
+		...lockable(config, {
+			type: 'dropdown',
+			id: 'legacy_target',
+			label: 'Older buttons go to',
+			width: 12,
+			default: 'm1',
+			isVisibleExpression: multi,
+			choices: [
+				{ id: 'm1', label: `Machine 1 (${friendlyName(config, 1)}) only` },
+				{ id: 'default', label: 'All machines' },
+			],
+			tooltip:
+				'Buttons made before several machines came in have no Target. They go to machine 1 (default), as they always did, ' +
+				'or to all machines if you pick that.',
+		}),
+		{
+			type: 'checkbox',
+			id: 'droid_settings',
+			label: 'Rebel Droid settings',
+			width: 12,
+			default: false,
+			tooltip:
+				'On: shows each machine\'s "found on the network" list. PowerPoint machines running OSCPoint Droid announce themselves; ' +
+				'pick one and its IP is used instead of the IP set in its section. Off (default): the lists are hidden and not used.',
+		},
+	)
+	for (let slot = 1; slot <= Math.min(mCount, DiscoverySlots); slot++) {
+		fields.push({
+			type: 'bonjour-device',
+			id: `m${slot}_found`,
+			label: `${friendlyName(config, slot) || `Machine ${slot}`}: found on the network`,
+			width: 12,
+			isVisibleExpression: '$(options:droid_settings)',
+			tooltip:
+				'PowerPoint machines running OSCPoint Droid, found on the network: pick one and its IP is used for this machine. Manual ' +
+				`(default): the IP set in this machine's section. Machines 1 to ${DiscoverySlots} have this list.`,
+		})
+	}
+	fields.push(
 		{
 			type: 'static-text',
 			id: 'crew',
 			width: 12,
-			label: "Psst. This one's got mates. 🍹",
-			value: '<hr/>' + CrewNotice,
+			label: '',
+			value: `<hr style="margin:16px 0 4px">\n<b>Psst. This one's got mates. 🍹</b> ${CrewNotice}`,
 		},
 		{
 			type: 'static-text',
 			id: 'help_all',
 			width: 12,
-			label: 'Help',
-			value: '<hr/>' + helpText(),
+			label: '',
+			value:
+				'<hr style="border:0;border-top:6px solid currentColor;margin:28px 0 8px">\n<h1 style="margin:0 0 4px">Help</h1>\n\n' +
+				helpText(),
 		},
 	)
 	return fields
@@ -938,14 +707,15 @@ function GetConfigFields(config) {
  */
 function validateConfig(config) {
 	config.machine_count = machineCount(config)
-	config.group_count = groupCount(config)
-	if (config.default_group === undefined) config.default_group = 'all'
+	config.group_count = 0
+	config.default_group = 'all'
 	if (config.legacy_target === undefined) config.legacy_target = 'm1'
-	for (const k of Object.keys(Defaults)) if (config[k] === undefined) config[k] = Defaults[k]
-	for (let g = 1; g <= config.group_count; g++) {
-		if (config[`g${g}_name`] === undefined) config[`g${g}_name`] = g === 1 ? 'Show' : `Group ${g}`
-		if (config[`g${g}_members`] === undefined) config[`g${g}_members`] = g === 1 ? '1, 2' : ''
+	if (config.droid_settings === undefined) {
+		// rebel.2/3 showed the found lists all the time: keep them on where one is in use
+		config.droid_settings = range(DiscoverySlots).some((s) => !!config[`m${s}_found`])
 	}
+	for (const k of Object.keys(Defaults)) if (config[k] === undefined) config[k] = Defaults[k]
+	mergeOwnSwitches(config)
 	for (let slot = 1; slot <= config.machine_count; slot++) {
 		const p = (k) => `m${slot}_${k}`
 		if (config[p('name')] === undefined) config[p('name')] = defaultMachineName(slot)
@@ -955,18 +725,49 @@ function validateConfig(config) {
 			const first = localNetworks()[0]?.prefix
 			config[p('net')] = config[p('host')] !== '' || !first ? 'full' : first
 		}
-		syncNetTicks(config, slot)
+		dropNetTicks(config, slot)
 		if (config[p('octet')] === undefined) config[p('octet')] = ''
 		if (config[p('delay')] === undefined || config[p('delay')] === null || String(config[p('delay')]).trim() === '') config[p('delay')] = '0'
-		if (config[p('own_port')] === undefined) config[p('own_port')] = false
-		if (config[p('listen_port')] === undefined) config[p('listen_port')] = Defaults.listen_port + 2 * slot
+		if (config[p('listen_port')] === undefined) config[p('listen_port')] = Defaults.listen_port + 2 * (slot - 1)
 		if (config[p('own')] === undefined) config[p('own')] = false
 		if (config[p('remote_port')] === undefined) config[p('remote_port')] = Defaults.remote_port
 		if (config[p('helper_port')] === undefined) config[p('helper_port')] = Defaults.helper_port
 		if (config[p('heartbeat')] === undefined) config[p('heartbeat')] = Defaults.heartbeat
 	}
-	if (findGroup(config, config.default_group) === null) config.default_group = 'all'
 	return config
+}
+
+/**
+ * Before rebel.4 a machine had two switches: Own feedback port, and Own remote port / Droid port / timeout.
+ * They're one now (Own ports and timeout). A machine with either on gets the switch on, with the shared values
+ * filled in for the part it didn't have its own of, so nothing it uses changes.
+ */
+function mergeOwnSwitches(config) {
+	if (config.own_merged === true) return
+	for (let slot = 1; slot <= machineCount(config); slot++) {
+		const p = (k) => `m${slot}_${k}`
+		const ownPortWas = config[p('own_port')] === true
+		const ownRestWas = config[p('own')] === true
+		if (ownPortWas && !ownRestWas) {
+			config[p('remote_port')] = num(config.remote_port, Defaults.remote_port)
+			config[p('helper_port')] = num(config.helper_port, Defaults.helper_port)
+			config[p('heartbeat')] = num(config.heartbeat, Defaults.heartbeat)
+		}
+		if (ownRestWas && !ownPortWas) config[p('listen_port')] = num(config.listen_port, Defaults.listen_port)
+		if (ownPortWas || ownRestWas) config[p('own')] = true
+		delete config[p('own_port')]
+	}
+	config.own_merged = true
+}
+
+/** rebel.3's network tickboxes (m1_net_10_66_100...) are gone: the dropdown keeps the choice in m1_net */
+function dropNetTicks(config, slot) {
+	const key = `m${slot}_net`
+	for (const k of Object.keys(config)) if (k.startsWith(`${key}_`) && typeof config[k] === 'boolean') delete config[k]
+	if (config[key] === 'none' || config[key] === '' || config[key] === null) {
+		config[key] = 'full'
+		config[`m${slot}_host`] = ''
+	}
 }
 
 /**
@@ -1004,20 +805,18 @@ function moveConfigToMachine1(config) {
 	if (Object.keys(saved).length) config[SavedId] = JSON.stringify(saved)
 	config.m1_net = 'full' // the IP typed before stays as typed
 	config.machine_count = DefaultMachineCount
-	config.group_count = DefaultGroupCount
+	config.group_count = 0
 	config.legacy_target = 'm1'
 	config.default_group = 'all'
 	return true
 }
 
 module.exports = {
-	netKey,
-	netOptions,
-	syncNetTicks,
+	netChoices,
+	mergeOwnSwitches,
 	DiscoverySlots,
 	DroidDownload,
 	HelpUrl,
-	helpAnchor,
 	localNetworks,
 	machineHost,
 	CrewNotice,

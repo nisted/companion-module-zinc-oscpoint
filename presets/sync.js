@@ -7,7 +7,7 @@ const white = combineRgb(255, 255, 255)
 module.exports = {
 	syncNow: {
 		type: 'simple',
-		name: 'Sync the default group to its top machine',
+		name: 'Sync all machines to the top machine',
 		style: { text: 'SYNC\nnow', size: '14', color: white, bgcolor: combineRgb(0, 102, 204) },
 		steps: [{ down: [{ actionId: 'syncMachines', options: { target: 'default', source: 'top' } }], up: [] }],
 		feedbacks: [{ feedbackId: 'syncOutOfStep', options: { machine: 'm2', source: 'm1' }, style: { bgcolor: combineRgb(200, 0, 0) } }],
